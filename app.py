@@ -10,16 +10,16 @@ import unicodedata
 from datetime import datetime
 import cv2
 from flask import Flask, render_template, Response, request, jsonify
+from jinja2 import ChoiceLoader, FileSystemLoader
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
-TEMPLATE_FOLDER = (
-    TEMPLATES_DIR
-    if os.path.isfile(os.path.join(TEMPLATES_DIR, "index.html"))
-    else BASE_DIR
-)
 
-app = Flask(__name__, template_folder=TEMPLATE_FOLDER)
+app = Flask(__name__, template_folder=TEMPLATES_DIR)
+app.jinja_loader = ChoiceLoader([
+    FileSystemLoader(TEMPLATES_DIR),
+    FileSystemLoader(BASE_DIR),
+])
 DB_PATH = os.path.join(BASE_DIR, "tcc_respostas.db")
 SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
 db_lock = threading.Lock()
@@ -1404,6 +1404,261 @@ def exportar_scoresheet():
         output.getvalue().encode("utf-8-sig"),
         mimetype="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{nome_arquivo}"'}
+    )
+
+# ==============================================================================
+# MÓDULO DE RELATÓRIOS DE DESEMPENHO E EVOLUÇÃO (TURMA E INDIVIDUAL)
+# ==============================================================================
+@app.route("/relatorios")
+def relatorios():
+    return render_template("relatorios.html")
+
+
+@app.route("/api/relatorios", methods=["GET"])
+def api_relatorios():
+    try:
+        tid = parse_int_opcional(request.args.get("turma_id"))
+        if tid is None:
+            tid = estado_sessao["turma_atual_id"]
+        dias = parse_int_opcional(request.args.get("dias")) or 0
+    except (TypeError, ValueError):
+        return jsonify({"erro": "Parâmetros de filtro inválidos."}), 400
+
+    with db_lock:
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute("SELECT * FROM turmas ORDER BY nome ASC")
+        turmas = [dict(r) for r in cur.fetchall()]
+        if turmas and (tid is None or not any(t["id"] == tid for t in turmas)):
+            tid = turmas[0]["id"]
+
+        if tid is not None:
+            cur.execute("SELECT id, aruco_id, nome, ativo FROM alunos WHERE turma_id = ? ORDER BY aruco_id ASC", (tid,))
+            alunos = [dict(r) for r in cur.fetchall()]
+        else:
+            alunos = []
+
+        # Busca todas as respostas da turma dentro do filtro temporal
+        filtro_data = ""
+        params = [tid]
+        if dias > 0:
+            filtro_data = "AND date(r.atualizado_em) >= date('now', 'localtime', ?)"
+            params.append(f"-{dias} days")
+
+        cur.execute(f"""
+            SELECT r.aluno_id, r.questao_id, r.alternativa, r.correta, r.atualizado_em,
+                   q.avaliacao_id, q.enunciado, q.gabarito,
+                   av.titulo AS avaliacao_titulo
+            FROM respostas r
+            JOIN alunos a ON a.id = r.aluno_id
+            JOIN questoes q ON q.id = r.questao_id
+            JOIN avaliacoes av ON av.id = q.avaliacao_id
+            WHERE a.turma_id = ? AND av.na_lixeira = 0 {filtro_data}
+            ORDER BY r.atualizado_em ASC
+        """, params)
+        respostas_raw = [dict(r) for r in cur.fetchall()]
+
+        # Mapeia questões dos conjuntos que tiveram participação no período
+        av_ids = sorted(set(r["avaliacao_id"] for r in respostas_raw))
+        questoes_por_av = {}
+        for aid in av_ids:
+            cur.execute("SELECT id, enunciado, gabarito FROM questoes WHERE avaliacao_id = ? ORDER BY id ASC", (aid,))
+            questoes_por_av[aid] = [dict(q) for q in cur.fetchall()]
+
+        conn.close()
+
+    # 1. Consolidação por Conjunto Aplicado (ordenado cronologicamente)
+    conjuntos_relatorio = []
+    for aid in av_ids:
+        resps_av = [r for r in respostas_raw if r["avaliacao_id"] == aid]
+        titulo = resps_av[0]["avaliacao_titulo"]
+        data_primeira = min(r["atualizado_em"] for r in resps_av)
+        data_ultima = max(r["atualizado_em"] for r in resps_av)
+
+        participantes_ids = set(r["aluno_id"] for r in resps_av)
+        acertos_av = sum(1 for r in resps_av if r["correta"] == 1)
+        media_av = round((acertos_av / len(resps_av)) * 100, 1) if resps_av else 0.0
+
+        # Detalhamento questão a questão
+        detalhes_questoes = []
+        for idx, q in enumerate(questoes_por_av.get(aid, [])):
+            resps_q = [r for r in resps_av if r["questao_id"] == q["id"]]
+            dist = {"A": 0, "B": 0, "C": 0, "D": 0}
+            acertos_q = 0
+            for rq in resps_q:
+                if rq["alternativa"] in dist:
+                    dist[rq["alternativa"]] += 1
+                if rq["correta"] == 1:
+                    acertos_q += 1
+            pct_q = round((acertos_q / len(resps_q)) * 100, 1) if resps_q else None
+            detalhes_questoes.append({
+                "numero": idx + 1,
+                "questao_id": q["id"],
+                "enunciado": q["enunciado"],
+                "gabarito": q["gabarito"],
+                "respondidas": len(resps_q),
+                "acertos": acertos_q,
+                "pct_acerto": pct_q,
+                "distribuicao": dist
+            })
+
+        # Formata data curta para rótulo do gráfico
+        try:
+            dt_obj = datetime.strptime(data_ultima, "%Y-%m-%d %H:%M:%S")
+            data_curta = dt_obj.strftime("%d/%m")
+            data_fmt = dt_obj.strftime("%d/%m/%Y %H:%M")
+        except ValueError:
+            data_curta = data_ultima[:10]
+            data_fmt = data_ultima
+
+        conjuntos_relatorio.append({
+            "avaliacao_id": aid,
+            "titulo": titulo,
+            "ordenacao": data_primeira,
+            "data_curta": data_curta,
+            "data_formatada": data_fmt,
+            "media_turma": media_av,
+            "participantes": len(participantes_ids),
+            "total_alunos": len(alunos),
+            "total_questoes": len(questoes_por_av.get(aid, [])),
+            "questoes": detalhes_questoes
+        })
+
+    conjuntos_relatorio.sort(key=lambda x: x["ordenacao"])
+
+    # 2. Métricas Gerais da Turma e Tendência
+    total_resps_turma = len(respostas_raw)
+    total_acertos_turma = sum(1 for r in respostas_raw if r["correta"] == 1)
+    media_geral_turma = round((total_acertos_turma / total_resps_turma) * 100, 1) if total_resps_turma else 0.0
+
+    tendencia_turma = 0.0
+    if len(conjuntos_relatorio) >= 2:
+        tendencia_turma = round(conjuntos_relatorio[-1]["media_turma"] - conjuntos_relatorio[0]["media_turma"], 1)
+
+    taxa_participacao = 0.0
+    if conjuntos_relatorio and alunos:
+        soma_part = sum((c["participantes"] / len(alunos)) * 100 for c in conjuntos_relatorio)
+        taxa_participacao = round(soma_part / len(conjuntos_relatorio), 1)
+
+    # 3. Evolução Individual por Estudante
+    relatorio_alunos = []
+    for al in alunos:
+        resps_al = [r for r in respostas_raw if r["aluno_id"] == al["id"]]
+        acertos_al = sum(1 for r in resps_al if r["correta"] == 1)
+        pct_geral_al = round((acertos_al / len(resps_al)) * 100, 1) if resps_al else None
+
+        serie_individual = []
+        conjuntos_presentes = 0
+        for c in conjuntos_relatorio:
+            resps_al_av = [r for r in resps_al if r["avaliacao_id"] == c["avaliacao_id"]]
+            if resps_al_av:
+                conjuntos_presentes += 1
+                ac_av = sum(1 for r in resps_al_av if r["correta"] == 1)
+                pct_av = round((ac_av / len(resps_al_av)) * 100, 1)
+            else:
+                ac_av = 0
+                pct_av = None
+
+            serie_individual.append({
+                "avaliacao_id": c["avaliacao_id"],
+                "titulo": c["titulo"],
+                "data_curta": c["data_curta"],
+                "data_formatada": c["data_formatada"],
+                "pct_aluno": pct_av,
+                "pct_turma": c["media_turma"],
+                "acertos": ac_av,
+                "respondidas": len(resps_al_av)
+            })
+
+        # Tendência individual (último conjunto respondido menos o primeiro respondido)
+        pontos_validos = [p["pct_aluno"] for p in serie_individual if p["pct_aluno"] is not None]
+        tendencia_al = round(pontos_validos[-1] - pontos_validos[0], 1) if len(pontos_validos) >= 2 else 0.0
+        dif_turma = round(pct_geral_al - media_geral_turma, 1) if pct_geral_al is not None else None
+
+        historico_itens = []
+        for r in reversed(resps_al):
+            historico_itens.append({
+                "data": r["atualizado_em"][:16],
+                "avaliacao": r["avaliacao_titulo"],
+                "enunciado": r["enunciado"],
+                "alternativa": r["alternativa"],
+                "gabarito": r["gabarito"],
+                "correta": r["correta"]
+            })
+
+        relatorio_alunos.append({
+            "id": al["id"],
+            "aruco_id": al["aruco_id"],
+            "nome": al["nome"],
+            "respondidas": len(resps_al),
+            "acertos": acertos_al,
+            "media_geral": pct_geral_al,
+            "dif_turma": dif_turma,
+            "tendencia": tendencia_al,
+            "conjuntos_presentes": conjuntos_presentes,
+            "total_conjuntos": len(conjuntos_relatorio),
+            "evolucao": serie_individual,
+            "historico": historico_itens
+        })
+
+    return jsonify({
+        "turmas": turmas,
+        "turma_atual_id": tid,
+        "dias": dias,
+        "resumo_turma": {
+            "total_alunos": len(alunos),
+            "conjuntos_aplicados": len(conjuntos_relatorio),
+            "media_geral": media_geral_turma,
+            "tendencia": tendencia_turma,
+            "taxa_participacao": taxa_participacao,
+            "total_respostas": total_resps_turma
+        },
+        "conjuntos": conjuntos_relatorio,
+        "alunos": relatorio_alunos
+    })
+
+
+@app.route("/exportar_relatorio_individual/<int:aluno_id>")
+def exportar_relatorio_individual(aluno_id):
+    with db_lock:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT a.aruco_id, a.nome AS aluno, t.nome AS turma
+            FROM alunos a JOIN turmas t ON t.id = a.turma_id
+            WHERE a.id = ?
+        """, (aluno_id,))
+        al = cur.fetchone()
+        if not al:
+            conn.close()
+            return "Estudante não encontrado.", 404
+
+        cur.execute("""
+            SELECT r.atualizado_em, av.titulo, q.enunciado, r.alternativa, q.gabarito,
+                   CASE WHEN r.correta = 1 THEN 'Acerto' ELSE 'Erro' END AS status
+            FROM respostas r
+            JOIN questoes q ON q.id = r.questao_id
+            JOIN avaliacoes av ON av.id = q.avaliacao_id
+            WHERE r.aluno_id = ?
+            ORDER BY r.atualizado_em ASC
+        """, (aluno_id,))
+        rows = cur.fetchall()
+        conn.close()
+
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+    writer.writerow(["Estudante", al["aluno"], "Turma", al["turma"], "Cartão ArUco", f"{al['aruco_id']:02d}"])
+    writer.writerow([])
+    writer.writerow(["Data/Hora", "Conjunto de Avaliação", "Questão", "Resposta do Aluno", "Gabarito", "Resultado"])
+    for r in rows:
+        writer.writerow(list(r))
+
+    nome_arq = f"relatorio_individual_{sanitizar_nome_arquivo(al['aluno'])}.csv"
+    return Response(
+        output.getvalue().encode("utf-8-sig"),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{nome_arq}"'}
     )
 
 
