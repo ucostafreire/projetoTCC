@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modo Projetor — Exibição em Sala de Aula</title>
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --primary: #1e3a8a;
+            --scanned: #2563eb;
+            --scanned-bg: #dbeafe;
+            --correct: #16a34a;
+            --correct-bg: #dcfce7;
+            --wrong: #dc2626;
+            --wrong-bg: #fee2e2;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #cbd5e1;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+        body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* Barra Superior Discreta */
+        header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 10px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header-left { display: flex; align-items: center; gap: 14px; }
+        .badge-live {
+            background: #dc2626;
+            color: #fff;
+            font-weight: 800;
+            font-size: 0.8rem;
+            padding: 4px 10px;
+            border-radius: 5px;
+            letter-spacing: 0.6px;
+        }
+        .badge-live.pausado { background: #64748b; }
+        .turma-titulo { font-size: 1.2rem; font-weight: 700; color: var(--primary); }
+        .contador-lidos {
+            background: #eff6ff;
+            color: var(--primary);
+            border: 1px solid #bfdbfe;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+
+        .header-actions { display: flex; gap: 8px; align-items: center; }
+        .btn {
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.82rem;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn:hover { background: #f1f5f9; }
+        .btn.ativo { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        /* Corpo Principal: Questão à Esquerda + Lista de Participantes à Direita */
+        .stage {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            overflow: hidden;
+        }
+
+        /* Área da Questão e Alternativas */
+        .questao-area {
+            padding: 32px 44px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-y: auto;
+        }
+        .questao-meta { font-size: 0.95rem; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+        .enunciado {
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1.32;
+            color: var(--text);
+            margin-bottom: 28px;
+        }
+
+        .alternativas-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px;
+        }
+        .alt-card {
+            background: var(--surface);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            padding: 18px 22px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 1.45rem;
+            font-weight: 600;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+            transition: all 0.25s;
+        }
+        .alt-letra {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            background: #e2e8f0;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.35rem;
+            flex-shrink: 0;
+        }
+        .alt-card.revelada-correta {
+            background: var(--correct-bg);
+            border-color: var(--correct);
+            color: #14532d;
+            transform: scale(1.01);
+        }
+        .alt-card.revelada-correta .alt-letra {
+            background: var(--correct);
+            color: #fff;
+        }
+        .alt-card.revelada-opaca { opacity: 0.55; }
+
+        /* Gráfico de Distribuição (Oculto durante a leitura, exibido sob demanda) */
+        .grafico-box {
+            margin-top: 24px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 22px;
+            display: none;
+        }
+        .grafico-box.visivel { display: block; }
+        .bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 1.05rem; font-weight: 700; }
+        .bar-track { flex: 1; height: 24px; background: #e2e8f0; border-radius: 6px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--scanned); transition: width 0.3s; }
+        .bar-fill.correta { background: var(--correct); }
+
+        /* Painel Direito: Lista de Participantes */
+        .alunos-sidebar {
+            background: var(--surface);
+            border-left: 1px solid var(--border);
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        .sidebar-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .sidebar-header h2 { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+
+        .alunos-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .aluno-chip {
+            background: #f8fafc;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .aluno-nome { overflow: hidden; text-overflow: ellipsis; }
+        .aluno-num {
+            font-size: 0.72rem;
+            background: rgba(0,0,0,0.08);
+            padding: 1px 5px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+
+        /* Destaque imediato quando o cartão ArUco é lido */
+        .aluno-chip.lido {
+            background: var(--scanned);
+            border-color: #1d4ed8;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+            transform: translateY(-1px);
+        }
+        .aluno-chip.lido .aluno-num { background: rgba(255,255,255,0.22); color: #fff; }
+
+        /* Destaque pós-revelação (opcional quando Revelar Resposta está ativo) */
+        .aluno-chip.acerto {
+            background: var(--correct);
+            border-color: #15803d;
+            color: #ffffff;
+        }
+        .aluno-chip.erro {
+            background: var(--wrong-bg);
+            border-color: var(--wrong);
+            color: #991b1b;
+        }
+
+        /* Renderização Matemática 100% Offline (Frações, Radicais, Potências, Índices) */
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            margin: 0 0.14em;
+            font-size: 0.85em;
+            line-height: 1.1;
+        }
+        .math-frac-num {
+            padding: 0 0.24em 0.08em;
+            border-bottom: 2px solid currentColor;
+            text-align: center;
+        }
+        .math-frac-den {
+            padding: 0.08em 0.24em 0;
+            text-align: center;
+        }
+        .math-sqrt {
+            display: inline-flex;
+            align-items: stretch;
+            vertical-align: middle;
+            margin: 0 0.08em;
+        }
+        .math-sqrt-idx {
+            font-size: 0.6em;
+            line-height: 1;
+            align-self: flex-start;
+            margin-right: -0.18em;
+            margin-top: 0.05em;
+            font-weight: 700;
+        }
+        .math-sqrt-sign {
+            font-size: 1.15em;
+            line-height: 1;
+            margin-right: -0.04em;
+        }
+        .math-sqrt-rad {
+            border-top: 2px solid currentColor;
+            padding: 0.06em 0.22em 0 0.14em;
+            display: inline-flex;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-left">
+        <span id="badgeLive" class="badge-live">LIVE</span>
+        <span id="nomeTurma" class="turma-titulo">Carregando turma...</span>
+        <span id="contadorLidos" class="contador-lidos">0 / 0 respondidos</span>
+    </div>
+
+    <div class="header-actions">
+        <button id="btnNumCartao" class="btn ativo" onclick="toggleNumCartao()"># Cartão</button>
+        <button id="btnGrafico" class="btn" onclick="toggleGrafico()">📊 Exibir Gráfico</button>
+        <button id="btnRevelar" class="btn" onclick="toggleRevelar()">👁 Revelar Resposta</button>
+        <button class="btn" onclick="alternarTelaCheia()">⛶ Tela Cheia</button>
+    </div>
+</header>
+
+<div class="stage">
+    <!-- ESQUERDA: QUESTÃO + ALTERNATIVAS + GRÁFICO -->
+    <section class="questao-area">
+        <div>
+            <div id="questaoMeta" class="questao-meta">Avaliação</div>
+            <div id="enunciadoTxt" class="enunciado">Aguardando seleção de questão...</div>
+            <div id="alternativasGrid" class="alternativas-grid"></div>
+        </div>
+
+        <div id="graficoBox" class="grafico-box">
+            <div style="font-size: 0.85rem; color: var(--muted); font-weight: 700; margin-bottom: 10px; text-transform: uppercase;">
+                Distribuição das Respostas da Turma
+            </div>
+            <div id="barrasContainer"></div>
+        </div>
+    </section>
+
+    <!-- DIREITA: LISTA DE PARTICIPANTES COM DESTAQUE EM TEMPO REAL -->
+    <aside class="alunos-sidebar">
+        <div class="sidebar-header">
+            <h2>Participantes</h2>
+            <span id="statusCapturaTxt" style="font-size: 0.78rem; font-weight: 700; color: #16a34a;">● Lendo cartões</span>
+        </div>
+        <div id="alunosGrid" class="alunos-grid"></div>
+    </aside>
+</div>
+
+<script>
+    let estado = null;
+    let mostrarNumeroCartao = true;
+
+    function escapeHtml(texto) {
+        return String(texto ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function _lerBlocoDelimitado(str, pos, abre, fecha) {
+        if (str[pos] !== abre) return null;
+        let nivel = 0;
+        for (let i = pos; i < str.length; i++) {
+            if (str[i] === abre) nivel++;
+            else if (str[i] === fecha) {
+                nivel--;
+                if (nivel === 0) {
+                    return { conteudo: str.slice(pos + 1, i), fim: i + 1 };
+                }
+            }
+        }
+        return null;
+    }
+
+    function renderizarMatematica(texto, profundidade = 0) {
+        const s = String(texto ?? '');
+        if (profundidade > 8) return escapeHtml(s);
+        let out = '';
+        let i = 0;
+        while (i < s.length) {
+            if (s.startsWith('\\frac', i)) {
+                const num = _lerBlocoDelimitado(s, i + 5, '{', '}');
+                if (num) {
+                    const den = _lerBlocoDelimitado(s, num.fim, '{', '}');
+                    if (den) {
+                        out += `<span class="math-frac"><span class="math-frac-num">${renderizarMatematica(num.conteudo, profundidade + 1)}</span><span class="math-frac-den">${renderizarMatematica(den.conteudo, profundidade + 1)}</span></span>`;
+                        i = den.fim;
+                        continue;
+                    }
+                }
+            }
+            if (s.startsWith('\\sqrt', i)) {
+                let p = i + 5;
+                let idxHtml = '';
+                const idx = _lerBlocoDelimitado(s, p, '[', ']');
+                if (idx) {
+                    idxHtml = `<span class="math-sqrt-idx">${renderizarMatematica(idx.conteudo, profundidade + 1)}</span>`;
+                    p = idx.fim;
+                }
+                const rad = _lerBlocoDelimitado(s, p, '{', '}');
+                if (rad) {
+                    out += `<span class="math-sqrt">${idxHtml}<span class="math-sqrt-sign">√</span><span class="math-sqrt-rad">${renderizarMatematica(rad.conteudo, profundidade + 1)}</span></span>`;
+                    i = rad.fim;
+                    continue;
+                }
+            }
+            if ((s[i] === '^' || s[i] === '_') && s[i + 1] === '{') {
+                const grp = _lerBlocoDelimitado(s, i + 1, '{', '}');
+                if (grp) {
+                    const tag = s[i] === '^' ? 'sup' : 'sub';
+                    out += `<${tag}>${renderizarMatematica(grp.conteudo, profundidade + 1)}</${tag}>`;
+                    i = grp.fim;
+                    continue;
+                }
+            }
+            if (s[i] === '\n') {
+                out += '<br>';
+            } else {
+                out += escapeHtml(s[i]);
+            }
+            i++;
+        }
+        return out;
+    }
+
+    async function sincronizar() {
+        try {
+            const res = await fetch('/api/estado');
+            if (!res.ok) return;
+            estado = await res.json();
+        } catch (err) {
+            return;
+        }
+        const s = estado.sessao;
+
+        // Turma ativa
+        const turma = estado.turmas.find(t => t.id === s.turma_atual_id);
+        document.getElementById('nomeTurma').textContent = turma ? turma.nome : 'Turma';
+
+        // Status LIVE
+        const badge = document.getElementById('badgeLive');
+        const stTxt = document.getElementById('statusCapturaTxt');
+        if (s.captura_ativa) {
+            badge.textContent = 'LIVE';
+            badge.classList.remove('pausado');
+            stTxt.textContent = '● Lendo cartões';
+            stTxt.style.color = '#16a34a';
+        } else {
+            badge.textContent = 'AGUARDANDO';
+            badge.classList.add('pausado');
+            stTxt.textContent = '⏸ Captura pausada';
+            stTxt.style.color = '#64748b';
+        }
+
+        // Contador
+        const r = estado.resumo;
+        document.getElementById('contadorLidos').textContent = `${r.respondidos} / ${r.total_alunos} respondidos`;
+
+        // Botões sincronizados com a sessão
+        document.getElementById('btnGrafico').classList.toggle('ativo', s.exibir_grafico);
+        document.getElementById('btnRevelar').classList.toggle('ativo', s.mostrar_gabarito);
+        document.getElementById('graficoBox').classList.toggle('visivel', s.exibir_grafico);
+
+        // Questão e Alternativas
+        const q = estado.questao_atual;
+        const listaAvs = estado.avaliacoes_ativas || estado.todas_avaliacoes || [];
+        const av = listaAvs.find(a => a.id === s.avaliacao_atual_id);
+        const idxQ = estado.questoes.findIndex(item => q && item.id === q.id);
+
+        if (q) {
+            document.getElementById('questaoMeta').textContent =
+                `${av ? av.titulo : 'Conjunto'} • Questão ${idxQ + 1} de ${estado.questoes.length}`;
+            document.getElementById('enunciadoTxt').innerHTML = renderizarMatematica(q.enunciado);
+
+            const grid = document.getElementById('alternativasGrid');
+            grid.innerHTML = '';
+            const mapa = { A: q.alt_a, B: q.alt_b, C: q.alt_c, D: q.alt_d };
+
+            ['A', 'B', 'C', 'D'].forEach(letra => {
+                let cls = 'alt-card';
+                if (s.mostrar_gabarito) {
+                    cls += (letra === q.gabarito) ? ' revelada-correta' : ' revelada-opaca';
+                }
+                grid.innerHTML += `
+                    <div class="${cls}">
+                        <span class="alt-letra">${letra}</span>
+                        <span>${renderizarMatematica(mapa[letra] || '')}</span>
+                    </div>
+                `;
+            });
+        } else {
+            document.getElementById('questaoMeta').textContent = av ? av.titulo : 'Avaliação';
+            document.getElementById('enunciadoTxt').textContent = 'Nenhuma questão cadastrada neste conjunto.';
+            document.getElementById('alternativasGrid').innerHTML = '';
+        }
+
+        // Gráfico de barras
+        const barras = document.getElementById('barrasContainer');
+        barras.innerHTML = '';
+        ['A', 'B', 'C', 'D'].forEach(letra => {
+            const qtd = r.contagem[letra] || 0;
+            const pct = r.total_alunos > 0 ? Math.round((qtd / r.total_alunos) * 100) : 0;
+            const corCls = (s.mostrar_gabarito && q && letra === q.gabarito) ? 'bar-fill correta' : 'bar-fill';
+            barras.innerHTML += `
+                <div class="bar-row">
+                    <span style="width: 24px;">${letra}</span>
+                    <div class="bar-track"><div class="${corCls}" style="width: ${pct}%"></div></div>
+                    <span style="width: 75px; text-align: right;">${qtd} (${pct}%)</span>
+                </div>
+            `;
+        });
+
+        // Grade de Participantes (destaca imediatamente quando lido)
+        const alunosGrid = document.getElementById('alunosGrid');
+        alunosGrid.innerHTML = '';
+        estado.alunos.forEach(al => {
+            let chipCls = 'aluno-chip';
+            let icone = '';
+
+            if (al.alternativa) {
+                if (s.mostrar_gabarito) {
+                    chipCls += al.correta === 1 ? ' acerto' : ' erro';
+                    icone = al.correta === 1 ? '✓' : '✕';
+                } else {
+                    chipCls += ' lido';
+                    icone = '✓';
+                }
+            }
+
+            const numHtml = mostrarNumeroCartao
+                ? `<span class="aluno-num">${String(al.aruco_id).padStart(2, '0')}</span>`
+                : '';
+
+            const nomeSeguro = escapeHtml(al.nome);
+            alunosGrid.innerHTML += `
+                <div class="${chipCls}" title="${nomeSeguro}">
+                    <span class="aluno-nome">${nomeSeguro}</span>
+                    <span style="display:flex; align-items:center; gap:4px;">
+                        ${icone ? `<span>${icone}</span>` : ''}
+                        ${numHtml}
+                    </span>
+                </div>
+            `;
+        });
+    }
+
+    async function postSessao(payload) {
+        try {
+            await fetch('/api/sessao', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            sincronizar();
+        } catch (err) {
+            console.error('Erro ao atualizar sessão:', err);
+        }
+    }
+
+    function toggleGrafico() {
+        if (!estado) return;
+        postSessao({ exibir_grafico: !estado.sessao.exibir_grafico });
+    }
+
+    function toggleRevelar() {
+        if (!estado) return;
+        postSessao({ mostrar_gabarito: !estado.sessao.mostrar_gabarito });
+    }
+
+    function toggleNumCartao() {
+        mostrarNumeroCartao = !mostrarNumeroCartao;
+        document.getElementById('btnNumCartao').classList.toggle('ativo', mostrarNumeroCartao);
+        sincronizar();
+    }
+
+    function alternarTelaCheia() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen();
+        } else {
+            document.exitFullscreen();
+        }
+    }
+
+    setInterval(sincronizar, 800);
+    sincronizar();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,2036 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Offline de Avaliação — OpenCV & ArUco</title>
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --accent: #2563eb;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --bg: #f1f5f9;
+            --sidebar: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #cbd5e1;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+        body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; min-height: 100vh; }
+
+        header {
+            background: var(--primary);
+            color: #fff;
+            padding: 12px 22px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header h1 { font-size: 1.08rem; font-weight: 600; }
+        .badge-offline { background: #15803d; padding: 5px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; }
+
+        .layout { display: flex; flex: 1; }
+
+        aside {
+            width: 245px;
+            background: var(--sidebar);
+            border-right: 1px solid var(--border);
+            padding: 16px 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .aside-section { margin-bottom: 18px; }
+        .aside-title { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 8px; padding-left: 8px; letter-spacing: 0.4px; }
+        .nav-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            font-weight: 500;
+            margin-bottom: 3px;
+            transition: background 0.15s;
+        }
+        .nav-item:hover { background: #f1f5f9; }
+        .nav-item.active { background: #eff6ff; color: var(--accent); font-weight: 700; }
+        .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+        .nova-turma-box { border-top: 1px solid #e2e8f0; padding-top: 12px; }
+        .nova-turma-box input { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 0.85rem; margin-bottom: 6px; }
+
+        main { flex: 1; display: flex; flex-direction: column; overflow-x: hidden; }
+        .tabs { display: flex; background: #fff; border-bottom: 1px solid var(--border); padding: 0 20px; }
+        .tab-btn {
+            padding: 12px 18px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--muted);
+            border-bottom: 3px solid transparent;
+            font-size: 0.88rem;
+        }
+        .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+        .content { padding: 20px; max-width: 1440px; width: 100%; }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        .grid-live { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
+        .grid-lib { display: grid; grid-template-columns: 250px 1fr; gap: 18px; }
+        .card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+        .card h2 { font-size: 0.98rem; color: var(--primary); margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+
+        .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+        select, input, textarea { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.86rem; }
+
+        .btn { padding: 7px 12px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.83rem; color: #fff; }
+        .btn-sm { padding: 4px 9px; font-size: 0.78rem; }
+        .btn-start { background: var(--success); }
+        .btn-stop { background: var(--warning); }
+        .btn-sec { background: #475569; }
+        .btn-primary { background: var(--accent); }
+        .btn-danger { background: var(--danger); }
+
+        /* Cabeçalho Detalhado do Pacote Selecionado */
+        .pacote-header-box {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-left: 5px solid var(--accent);
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .pacote-titulo { font-size: 1.25rem; font-weight: 700; color: var(--text); }
+        .pacote-meta { font-size: 0.83rem; color: var(--muted); margin-top: 2px; }
+        .turmas-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+        .turma-chip-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+            padding: 2px 9px;
+            border-radius: 12px;
+            font-size: 0.76rem;
+            font-weight: 600;
+        }
+
+        .questao-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .questao-enunciado { font-size: 1rem; font-weight: 600; margin-bottom: 10px; }
+        .alts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .alt-item { background: #fff; border: 1px solid #cbd5e1; padding: 7px 10px; border-radius: 5px; font-size: 0.88rem; }
+        .alt-item.correta-destaque { background: #dcfce7; border-color: #16a34a; font-weight: 700; color: #166534; }
+
+        .video-box { background: #0f172a; border-radius: 6px; overflow: hidden; text-align: center; }
+        .video-box img { width: 100%; max-height: 430px; object-fit: contain; display: block; }
+
+        .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+        .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; text-align: center; }
+        .kpi strong { font-size: 1.3rem; color: var(--primary); display: block; }
+        .kpi span { font-size: 0.75rem; color: var(--muted); }
+
+        .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+        .bar-track { flex: 1; height: 18px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+        .bar-fill.gab { background: var(--success); }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+        th { background: #f8fafc; color: var(--muted); font-weight: 600; }
+
+        .badge-qtd {
+            display: inline-block;
+            background: #e0f2fe;
+            color: #0369a1;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            min-width: 26px;
+            text-align: center;
+        }
+
+        .score-table th, .score-table td { text-align: center; border: 1px solid #e2e8f0; padding: 7px 9px; }
+        .score-table td.nome-col, .score-table th.nome-col { text-align: left; }
+        .row-media { background: #eff6ff; font-weight: 700; color: var(--primary); }
+        .cell-ok { background: #dcfce7; color: #166534; font-weight: 700; }
+        .cell-err { background: #fee2e2; color: #991b1b; font-weight: 700; }
+        .cell-abs { color: #94a3b8; font-style: italic; }
+        .cell-empty { color: #94a3b8; }
+
+        .pill { padding: 2px 8px; border-radius: 12px; font-size: 0.74rem; font-weight: 700; }
+        .pill-ok { background: #dcfce7; color: #166534; }
+        .pill-err { background: #fee2e2; color: #991b1b; }
+        .pill-wait { background: #f1f5f9; color: #64748b; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .fg { margin-bottom: 10px; }
+        .fg label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
+        .fg input, .fg select, .fg textarea { width: 100%; }
+
+        /* Modais (Editar Pacote e Atribuir Turmas) */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+        }
+        .modal-backdrop.aberto { display: flex; }
+        .modal-box {
+            background: #fff;
+            border-radius: 10px;
+            width: 100%;
+            max-width: 440px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .modal-box h3 { font-size: 1.05rem; color: var(--primary); margin-bottom: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+        .check-turma-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+        }
+        .check-turma-row:hover { background: #f8fafc; }
+
+        /* Barra de Símbolos Matemáticos e Renderização 100% Offline */
+        .math-toolbar {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 8px;
+            margin-bottom: 10px;
+        }
+        .math-toolbar-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin-bottom: 5px;
+            align-items: center;
+        }
+        .math-toolbar-row:last-child { margin-bottom: 0; }
+        .math-toolbar-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            margin-right: 4px;
+        }
+        .math-btn {
+            background: #fff;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            padding: 3px 7px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: var(--text);
+            cursor: pointer;
+            line-height: 1.25;
+        }
+        .math-btn:hover { background: #eff6ff; border-color: var(--accent); color: var(--accent); }
+        .math-btn.struct { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
+        .math-preview-box {
+            background: #f8fafc;
+            border: 1px dashed #94a3b8;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            font-size: 0.92rem;
+        }
+        .math-preview-title {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            margin: 0 0.14em;
+            font-size: 0.88em;
+            line-height: 1.1;
+        }
+        .math-frac-num {
+            padding: 0 0.22em 0.08em;
+            border-bottom: 1.5px solid currentColor;
+            text-align: center;
+        }
+        .math-frac-den {
+            padding: 0.08em 0.22em 0;
+            text-align: center;
+        }
+        .math-sqrt {
+            display: inline-flex;
+            align-items: stretch;
+            vertical-align: middle;
+            margin: 0 0.08em;
+        }
+        .math-sqrt-idx {
+            font-size: 0.62em;
+            line-height: 1;
+            align-self: flex-start;
+            margin-right: -0.18em;
+            margin-top: 0.05em;
+            font-weight: 700;
+        }
+        .math-sqrt-sign {
+            font-size: 1.15em;
+            line-height: 1;
+            margin-right: -0.04em;
+        }
+        .math-sqrt-rad {
+            border-top: 1.5px solid currentColor;
+            padding: 0.06em 0.2em 0 0.12em;
+            display: inline-flex;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Sistema Offline de Resposta em Sala de Aula — OpenCV &amp; ArUco</h1>
+    <div style="display: flex; gap: 10px; align-items: center;">
+        <a href="/projetor" target="_blank" class="btn btn-primary" style="text-decoration: none; background: #0284c7;">
+            🖥 Abrir Tela do Projetor (Alunos)
+        </a>
+        <span class="badge-offline">● OPERAÇÃO 100% LOCAL (OFFLINE)</span>
+    </div>
+</header>
+
+<div class="layout">
+    <!-- BARRA LATERAL -->
+    <aside>
+        <div>
+            <div class="aside-section">
+                <div class="aside-title">Navegação</div>
+                <div id="navItem-live" class="nav-item active" onclick="abrirAbaPorId('live')"><span>▶ Tocando Agora (Live)</span></div>
+                <div id="navItem-biblioteca" class="nav-item" onclick="abrirAbaPorId('biblioteca')"><span>📁 Sua Biblioteca</span></div>
+                <div id="navItem-scoresheet" class="nav-item" onclick="abrirAbaPorId('scoresheet')"><span>📊 Folha de Pontuação</span></div>
+                <div id="navItem-cadastros" class="nav-item" onclick="abrirAbaPorId('cadastros')"><span>📝 Cadastros</span></div>
+            </div>
+
+            <div class="aside-section">
+                <div class="aside-title">Suas Turmas</div>
+                <input type="text" id="filtroTurmasSidebar" placeholder="🔍 Filtrar turmas..." oninput="renderizarListaTurmas()" style="width: 100%; padding: 6px 8px; font-size: 0.82rem; margin-bottom: 8px;">
+                <div id="listaTurmas" style="max-height: 45vh; overflow-y: auto;"></div>
+            </div>
+        </div>
+
+        <div class="nova-turma-box">
+            <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+                <input type="text" id="novaTurmaNome" placeholder="Ex: 8º Ano C" style="margin-bottom: 0; flex: 1;">
+                <input type="color" id="novaTurmaCor" value="#2563eb" title="Cor da turma" style="width: 36px; height: 34px; padding: 2px; margin-bottom: 0; cursor: pointer;">
+            </div>
+            <button class="btn btn-primary" style="width: 100%;" onclick="criarTurma()">+ Nova Turma</button>
+        </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <main>
+        <div class="tabs">
+            <button id="tabBtn-live" class="tab-btn active" onclick="abrirAba('live', this)">1. Tocando Agora (Leitura ao Vivo)</button>
+            <button id="tabBtn-biblioteca" class="tab-btn" onclick="abrirAba('biblioteca', this)">2. Sua Biblioteca (Pacotes e Conjuntos)</button>
+            <button id="tabBtn-scoresheet" class="tab-btn" onclick="abrirAba('scoresheet', this)">3. Folha de Pontuação (Scoresheet)</button>
+            <button id="tabBtn-cadastros" class="tab-btn" onclick="abrirAba('cadastros', this)">4. Cadastro de Alunos e Questões</button>
+        </div>
+
+        <div class="content">
+            <!-- ABA 1: TOCANDO AGORA -->
+            <div id="live" class="tab-pane active">
+                <div class="grid-live">
+                    <div class="card">
+                        <h2>Captura Óptica e Projeção da Questão</h2>
+                        <div class="toolbar">
+                            <select id="selAvaliacaoLive" onchange="mudarAvaliacao(this.value)"></select>
+                            <select id="selQuestaoLive" onchange="mudarQuestao(this.value)"></select>
+                            <button id="btnGabarito" class="btn btn-sec" onclick="alternarGabarito()">👁 Mostrar Gabarito</button>
+                            <button id="btnGraficoProj" class="btn btn-sec" onclick="alternarGrafico()">📊 Gráfico no Projetor</button>
+                            <button id="btnEditarQuestaoLive" class="btn btn-sec" onclick="abrirModalEditarQuestaoAtual()">✏️ Editar Questão</button>
+                        </div>
+
+                        <div class="questao-box">
+                            <div class="questao-enunciado" id="txtEnunciado">Carregando questão...</div>
+                            <div class="alts-grid" id="gridAlternativas"></div>
+                        </div>
+
+                        <div class="toolbar">
+                            <button id="btnCaptura" class="btn btn-start" onclick="alternarCaptura()">▶ Iniciar Captura</button>
+                            <button id="btnEspelho" class="btn btn-sec" onclick="alternarEspelho()" title="Inverte a imagem horizontalmente caso a câmera esteja espelhada">⇄ Espelhar</button>
+                            <select id="selCamera" onchange="mudarCamera(this.value)">
+                                <option value="0">Câmera 0 (Notebook)</option>
+                                <option value="1" selected>Câmera 1 (Celular / Windows)</option>
+                                <option value="2">Câmera 2 (Externa)</option>
+                            </select>
+                        </div>
+
+                        <div class="video-box">
+                            <img src="/video_feed" alt="Fluxo OpenCV ArUco">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <h2>Apuração Instantânea</h2>
+                            <div class="kpis">
+                                <div class="kpi"><strong id="kpiLidos">0/0</strong><span>Cartões Lidos</span></div>
+                                <div class="kpi"><strong id="kpiTaxa">0%</strong><span>Aproveitamento</span></div>
+                                <div class="kpi"><strong id="kpiGab">?</strong><span>Gabarito</span></div>
+                            </div>
+                            <div id="barrasLive"></div>
+                            <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">
+                                <button class="btn btn-danger" onclick="limparRespostas()">Zerar Questão</button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <h2>Status dos Cartões na Turma</h2>
+                            <table>
+                                <thead>
+                                    <tr><th>Cartão</th><th>Estudante</th><th>Leitura</th><th>Status</th><th style="text-align: right;">Presença</th></tr>
+                                </thead>
+                                <tbody id="tbodyAlunosLive"></tbody>
+                            </table>
+
+                            <div id="boxArquivadosLive" style="display: none; margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                    <span id="tituloArquivadosLive" style="font-size: 0.82rem; font-weight: 700; color: var(--muted);">Ausentes / Arquivados (0)</span>
+                                    <button class="btn btn-sm btn-start" onclick="reativarTodosTurmaAtual()">♻ Reativar Todos</button>
+                                </div>
+                                <div id="listaArquivadosLive" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 2: SUA BIBLIOTECA -->
+            <div id="biblioteca" class="tab-pane">
+                <div class="grid-lib">
+                    <!-- Coluna de Pacotes -->
+                    <div class="card">
+                        <h2>Seus Pacotes</h2>
+                        <div id="listaPacotesLib" style="margin-bottom: 14px;"></div>
+                        <div style="border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                            <input type="text" id="novoPacoteNome" placeholder="Nome do novo pacote..." style="width: 100%; margin-bottom: 6px;">
+                            <button class="btn btn-primary" style="width: 100%;" onclick="criarPacote()">+ Novo Pacote</button>
+                        </div>
+                    </div>
+
+                    <!-- Área Direita da Biblioteca -->
+                    <div>
+                        <!-- Painel de Detalhes, Atribuição, Edição e Exclusão do Pacote Selecionado -->
+                        <div id="painelDetalhesPacote" class="pacote-header-box" style="display: none;">
+                            <div>
+                                <div class="pacote-titulo" id="detPacoteNome">Nome do Pacote</div>
+                                <div class="pacote-meta" id="detPacoteMeta">Matemática • Ensino Fundamental</div>
+                                <div class="turmas-badges" id="detPacoteTurmas"></div>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button class="btn btn-primary" onclick="abrirModalAtribuir()">👥 Atribuir às Turmas</button>
+                                <button class="btn btn-sec" onclick="abrirModalEditarPacote()">✏️ Editar Pacote</button>
+                                <button class="btn btn-danger" onclick="excluirPacoteAtual()">🗑️ Excluir Pacote</button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="toolbar" style="justify-content: space-between;">
+                                <div style="display: flex; gap: 8px; flex: 1;">
+                                    <input type="text" id="filtroBiblioteca" placeholder="🔍 Filtrar conjuntos na biblioteca..." oninput="renderizarBiblioteca()" style="flex: 1; max-width: 360px;">
+                                    <button id="btnVerLixeira" class="btn btn-sec" onclick="alternarVisaoLixeira()">🗑 Ver Lixeira</button>
+                                </div>
+                                <div style="display: flex; gap: 8px;">
+                                    <button class="btn btn-primary" onclick="abrirAbaPorId('cadastros')">+ Novo Conjunto / Questão</button>
+                                </div>
+                            </div>
+
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 60px;">Qtd.</th>
+                                        <th>Nome do Conjunto</th>
+                                        <th>Pacote</th>
+                                        <th>Modificado</th>
+                                        <th style="text-align: right;">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyBiblioteca"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 3: FOLHA DE PONTUAÇÃO -->
+            <div id="scoresheet" class="tab-pane">
+                <div class="card">
+                    <h2>Folha de Pontuação da Turma (Scoresheet)</h2>
+                    <div class="toolbar" style="justify-content: space-between;">
+                        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                            <select id="selAvaliacaoScore" onchange="mudarAvaliacao(this.value)"></select>
+                            <label style="font-size: 0.85rem; cursor: pointer;">
+                                <input type="checkbox" id="chkNumCartao" checked onchange="renderizarScoresheet()"> Exibir números de cartão
+                            </label>
+                            <label style="font-size: 0.85rem; cursor: pointer;">
+                                <input type="checkbox" id="chkMostrarConjunto" checked onchange="renderizarScoresheet()"> Exibir colunas do conjunto
+                            </label>
+                            <label style="font-size: 0.85rem; cursor: pointer;">
+                                <input type="checkbox" id="chkIncluirArquivados" onchange="renderizarScoresheet()"> Exibir arquivados
+                            </label>
+                            <select id="modoPontuacao" onchange="renderizarScoresheet()">
+                                <option value="pct">Exibição: Percentagem (%)</option>
+                                <option value="frac">Exibição: Correto / Divisão Total</option>
+                            </select>
+                        </div>
+                        <a id="btnExportarCsv" href="/exportar_scoresheet" class="btn btn-primary" style="text-decoration: none;">⬇ Exportar Planilha (CSV)</a>
+                    </div>
+
+                    <div style="overflow-x: auto;">
+                        <table class="score-table" id="tabelaScoresheet"></table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 4: CADASTROS -->
+            <div id="cadastros" class="tab-pane">
+                <div class="grid-2">
+                    <div>
+                        <div class="card">
+                            <h2>Importar Lista de Estudantes por Turma</h2>
+                            <div class="fg">
+                                <label>Turma de Destino:</label>
+                                <select id="selTurmaCadastro" onchange="carregarAlunosTurmaCadastro(true)"></select>
+                            </div>
+                            <div class="fg">
+                                <label>Número inicial do cartão ArUco (0 a 49):</label>
+                                <input type="number" id="inicioIdLote" value="0" min="0" max="49">
+                            </div>
+                            <div class="fg">
+                                <label>Cole os nomes dos estudantes (um por linha):</label>
+                                <textarea id="listaAlunosLote" rows="7" placeholder="Ana Paula Silva&#10;Carlos Eduardo Souza&#10;Mariana Oliveira"></textarea>
+                            </div>
+                            <button class="btn btn-primary" onclick="salvarAlunosLote()">Vincular Estudantes à Turma Selecionada</button>
+                        </div>
+
+                        <div class="card">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-bottom: 12px;">
+                                <h2 id="tituloListaAlunosTurma" style="margin-bottom: 0; border-bottom: none; padding-bottom: 0;">Estudantes da Turma Selecionada</h2>
+                                <button id="btnReativarTodosCad" class="btn btn-sm btn-start" style="display: none;" onclick="reativarTodosTurmaCadastro()">♻ Reativar Todos</button>
+                            </div>
+                            <div style="max-height: 300px; overflow-y: auto;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 58px;">Cartão</th>
+                                            <th>Estudante</th>
+                                            <th style="width: 130px;">Mover Turma</th>
+                                            <th style="width: 145px; text-align: right;">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyAlunosCadastro"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="card">
+                            <h2>1. Criar Novo Conjunto de Questões</h2>
+                            <div class="fg">
+                                <label>Título do Conjunto:</label>
+                                <input type="text" id="tituloAvaliacao" placeholder="Ex: Revisão Saresp - Grandezas">
+                            </div>
+                            <div class="fg">
+                                <label>Pacote / Pasta (Opcional):</label>
+                                <select id="selPacoteNovoConjunto"></select>
+                            </div>
+                            <button class="btn btn-primary" onclick="criarAvaliacao()">Criar Conjunto</button>
+                        </div>
+
+                        <div class="card">
+                            <h2>2. Adicionar Questão ao Conjunto</h2>
+                            <div class="fg">
+                                <label>Conjunto de Destino:</label>
+                                <select id="selAvaliacaoCadastro" onchange="carregarQuestoesCadastro()"></select>
+                            </div>
+                            <div id="mathToolbarCad" class="math-toolbar"></div>
+                            <div class="fg">
+                                <label>Enunciado:</label>
+                                <textarea id="qEnunciado" rows="2" placeholder="Digite a pergunta... (clique nos botões acima para frações, radicais e símbolos)" onfocus="definirCampoMatAtivo('cad', this)" oninput="atualizarPreviewMat('cad')"></textarea>
+                            </div>
+                            <div class="grid-2">
+                                <div class="fg"><label>Alternativa A (0°):</label><input type="text" id="qAltA" onfocus="definirCampoMatAtivo('cad', this)" oninput="atualizarPreviewMat('cad')"></div>
+                                <div class="fg"><label>Alternativa B (90°):</label><input type="text" id="qAltB" onfocus="definirCampoMatAtivo('cad', this)" oninput="atualizarPreviewMat('cad')"></div>
+                                <div class="fg"><label>Alternativa C (180°):</label><input type="text" id="qAltC" onfocus="definirCampoMatAtivo('cad', this)" oninput="atualizarPreviewMat('cad')"></div>
+                                <div class="fg"><label>Alternativa D (270°):</label><input type="text" id="qAltD" onfocus="definirCampoMatAtivo('cad', this)" oninput="atualizarPreviewMat('cad')"></div>
+                            </div>
+                            <div id="previewMatCad" class="math-preview-box" style="display: none;">
+                                <div class="math-preview-title">Pré-visualização Matemática</div>
+                                <div id="previewMatCadEnunciado" style="font-weight: 600; margin-bottom: 6px;"></div>
+                                <div id="previewMatCadAlts" class="alts-grid"></div>
+                            </div>
+                            <div class="fg">
+                                <label>Gabarito Oficial:</label>
+                                <select id="qGabarito">
+                                    <option value="A">A</option>
+                                    <option value="B">B</option>
+                                    <option value="C">C</option>
+                                    <option value="D">D</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-primary" onclick="criarQuestao()">Salvar Questão</button>
+                        </div>
+
+                        <div class="card">
+                            <h2 id="tituloListaQuestoesCadastro">3. Questões do Conjunto Selecionado</h2>
+                            <div style="max-height: 320px; overflow-y: auto;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 48px;">#</th>
+                                            <th>Enunciado</th>
+                                            <th style="width: 58px;">Gab.</th>
+                                            <th style="width: 140px; text-align: right;">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyQuestoesCadastro"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- MODAL 1: EDITAR DETALHES DO PACOTE -->
+<div id="modalEditarPacote" class="modal-backdrop">
+    <div class="modal-box">
+        <h3>Editar Detalhes do Pacote</h3>
+        <div class="fg">
+            <label>Nome do Pacote:</label>
+            <input type="text" id="editPacoteNome">
+        </div>
+        <div class="fg">
+            <label>Disciplina / Área:</label>
+            <input type="text" id="editPacoteDisciplina" placeholder="Ex: Matemática">
+        </div>
+        <div class="fg">
+            <label>Nível de Escolaridade:</label>
+            <input type="text" id="editPacoteNivel" placeholder="Ex: 9º Ano - Ensino Fundamental">
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sec" onclick="fecharModais()">Cancelar</button>
+            <button class="btn btn-primary" onclick="salvarEdicaoPacote()">Salvar Alterações</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: ATRIBUIR PACOTE ÀS TURMAS -->
+<div id="modalAtribuirPacote" class="modal-backdrop">
+    <div class="modal-box">
+        <h3>Atribuir Pacote às Turmas</h3>
+        <p style="font-size: 0.84rem; color: var(--muted); margin-bottom: 12px;">
+            Selecione as turmas que utilizarão os conjuntos deste pacote:
+        </p>
+        <div id="listaCheckboxesTurmas"></div>
+        <div class="modal-footer">
+            <button class="btn btn-sec" onclick="fecharModais()">Cancelar</button>
+            <button class="btn btn-primary" onclick="salvarAtribuicaoTurmas()">Confirmar Atribuição</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: EDITAR QUESTÃO -->
+<div id="modalEditarQuestao" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 620px; max-height: 92vh; overflow-y: auto;">
+        <h3>Editar Questão</h3>
+        <input type="hidden" id="editQuestaoId">
+        <div class="fg">
+            <label>Conjunto:</label>
+            <select id="editQuestaoAvaliacao"></select>
+        </div>
+        <div id="mathToolbarEdit" class="math-toolbar"></div>
+        <div class="fg">
+            <label>Enunciado:</label>
+            <textarea id="editQuestaoEnunciado" rows="3" onfocus="definirCampoMatAtivo('edit', this)" oninput="atualizarPreviewMat('edit')"></textarea>
+        </div>
+        <div class="grid-2">
+            <div class="fg"><label>Alternativa A (0°):</label><input type="text" id="editQuestaoAltA" onfocus="definirCampoMatAtivo('edit', this)" oninput="atualizarPreviewMat('edit')"></div>
+            <div class="fg"><label>Alternativa B (90°):</label><input type="text" id="editQuestaoAltB" onfocus="definirCampoMatAtivo('edit', this)" oninput="atualizarPreviewMat('edit')"></div>
+            <div class="fg"><label>Alternativa C (180°):</label><input type="text" id="editQuestaoAltC" onfocus="definirCampoMatAtivo('edit', this)" oninput="atualizarPreviewMat('edit')"></div>
+            <div class="fg"><label>Alternativa D (270°):</label><input type="text" id="editQuestaoAltD" onfocus="definirCampoMatAtivo('edit', this)" oninput="atualizarPreviewMat('edit')"></div>
+        </div>
+        <div id="previewMatEdit" class="math-preview-box" style="display: none;">
+            <div class="math-preview-title">Pré-visualização Matemática</div>
+            <div id="previewMatEditEnunciado" style="font-weight: 600; margin-bottom: 6px;"></div>
+            <div id="previewMatEditAlts" class="alts-grid"></div>
+        </div>
+        <div class="fg">
+            <label>Gabarito Oficial:</label>
+            <select id="editQuestaoGabarito">
+                <option value="A">A</option>
+                <option value="B">B</option>
+                <option value="C">C</option>
+                <option value="D">D</option>
+            </select>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sec" onclick="fecharModais()">Cancelar</button>
+            <button class="btn btn-primary" onclick="salvarEdicaoQuestao()">Salvar Alterações</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let dadosGlobais = null;
+    let pacoteFiltroId = 'TODOS';
+    let vendoLixeira = false;
+    let assinaturaBiblioteca = '';
+    let turmaCadastroCarregadaId = null;
+    let avaliacaoCadastroCarregadaId = null;
+    let questoesCadastroCache = [];
+
+    function escapeHtml(texto) {
+        return String(texto ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function _lerBlocoDelimitado(str, pos, abre, fecha) {
+        if (str[pos] !== abre) return null;
+        let nivel = 0;
+        for (let i = pos; i < str.length; i++) {
+            if (str[i] === abre) nivel++;
+            else if (str[i] === fecha) {
+                nivel--;
+                if (nivel === 0) {
+                    return { conteudo: str.slice(pos + 1, i), fim: i + 1 };
+                }
+            }
+        }
+        return null;
+    }
+
+    function renderizarMatematica(texto, profundidade = 0) {
+        const s = String(texto ?? '');
+        if (profundidade > 8) return escapeHtml(s);
+        let out = '';
+        let i = 0;
+        while (i < s.length) {
+            if (s.startsWith('\\frac', i)) {
+                const num = _lerBlocoDelimitado(s, i + 5, '{', '}');
+                if (num) {
+                    const den = _lerBlocoDelimitado(s, num.fim, '{', '}');
+                    if (den) {
+                        out += `<span class="math-frac"><span class="math-frac-num">${renderizarMatematica(num.conteudo, profundidade + 1)}</span><span class="math-frac-den">${renderizarMatematica(den.conteudo, profundidade + 1)}</span></span>`;
+                        i = den.fim;
+                        continue;
+                    }
+                }
+            }
+            if (s.startsWith('\\sqrt', i)) {
+                let p = i + 5;
+                let idxHtml = '';
+                const idx = _lerBlocoDelimitado(s, p, '[', ']');
+                if (idx) {
+                    idxHtml = `<span class="math-sqrt-idx">${renderizarMatematica(idx.conteudo, profundidade + 1)}</span>`;
+                    p = idx.fim;
+                }
+                const rad = _lerBlocoDelimitado(s, p, '{', '}');
+                if (rad) {
+                    out += `<span class="math-sqrt">${idxHtml}<span class="math-sqrt-sign">√</span><span class="math-sqrt-rad">${renderizarMatematica(rad.conteudo, profundidade + 1)}</span></span>`;
+                    i = rad.fim;
+                    continue;
+                }
+            }
+            if ((s[i] === '^' || s[i] === '_') && s[i + 1] === '{') {
+                const grp = _lerBlocoDelimitado(s, i + 1, '{', '}');
+                if (grp) {
+                    const tag = s[i] === '^' ? 'sup' : 'sub';
+                    out += `<${tag}>${renderizarMatematica(grp.conteudo, profundidade + 1)}</${tag}>`;
+                    i = grp.fim;
+                    continue;
+                }
+            }
+            if (s[i] === '\n') {
+                out += '<br>';
+            } else {
+                out += escapeHtml(s[i]);
+            }
+            i++;
+        }
+        return out;
+    }
+
+    const campoMatAtivo = { cad: null, edit: null };
+
+    function definirCampoMatAtivo(escopo, el) {
+        campoMatAtivo[escopo] = el;
+    }
+
+    function obterCampoMatAlvo(escopo) {
+        if (campoMatAtivo[escopo]) return campoMatAtivo[escopo];
+        return document.getElementById(escopo === 'cad' ? 'qEnunciado' : 'editQuestaoEnunciado');
+    }
+
+    function inserirSimboloMat(escopo, texto) {
+        const el = obterCampoMatAlvo(escopo);
+        if (!el) return;
+        el.focus();
+        const ini = el.selectionStart ?? el.value.length;
+        const fim = el.selectionEnd ?? el.value.length;
+        el.value = el.value.slice(0, ini) + texto + el.value.slice(fim);
+        const pos = ini + texto.length;
+        el.setSelectionRange(pos, pos);
+        atualizarPreviewMat(escopo);
+    }
+
+    function inserirEstruturaMat(escopo, tipo) {
+        const el = obterCampoMatAlvo(escopo);
+        if (!el) return;
+        el.focus();
+        const ini = el.selectionStart ?? el.value.length;
+        const fim = el.selectionEnd ?? el.value.length;
+        const sel = el.value.slice(ini, fim);
+        let inserido = '';
+        let selIni = ini;
+        let selFim = ini;
+
+        if (tipo === 'frac') {
+            if (sel) {
+                inserido = `\\frac{${sel}}{b}`;
+                selIni = ini + 6 + sel.length + 2;
+                selFim = selIni + 1;
+            } else {
+                inserido = '\\frac{a}{b}';
+                selIni = ini + 6;
+                selFim = selIni + 1;
+            }
+        } else if (tipo === 'sqrt') {
+            const corpo = sel || 'x';
+            inserido = `\\sqrt{${corpo}}`;
+            selIni = ini + 6;
+            selFim = selIni + corpo.length;
+        } else if (tipo === 'nroot') {
+            const corpo = sel || 'x';
+            inserido = `\\sqrt[3]{${corpo}}`;
+            selIni = ini + 9;
+            selFim = selIni + corpo.length;
+        } else if (tipo === 'pow') {
+            const exp = sel || '2';
+            inserido = `^{${exp}}`;
+            selIni = ini + 2;
+            selFim = selIni + exp.length;
+        } else if (tipo === 'sub') {
+            const sub = sel || '1';
+            inserido = `_{${sub}}`;
+            selIni = ini + 2;
+            selFim = selIni + sub.length;
+        }
+
+        el.value = el.value.slice(0, ini) + inserido + el.value.slice(fim);
+        el.setSelectionRange(selIni, selFim);
+        atualizarPreviewMat(escopo);
+    }
+
+    function atualizarPreviewMat(escopo) {
+        const ids = escopo === 'cad'
+            ? { en: 'qEnunciado', a: 'qAltA', b: 'qAltB', c: 'qAltC', d: 'qAltD', box: 'previewMatCad', pEn: 'previewMatCadEnunciado', pAlts: 'previewMatCadAlts' }
+            : { en: 'editQuestaoEnunciado', a: 'editQuestaoAltA', b: 'editQuestaoAltB', c: 'editQuestaoAltC', d: 'editQuestaoAltD', box: 'previewMatEdit', pEn: 'previewMatEditEnunciado', pAlts: 'previewMatEditAlts' };
+
+        const enVal = document.getElementById(ids.en).value;
+        const vals = {
+            A: document.getElementById(ids.a).value,
+            B: document.getElementById(ids.b).value,
+            C: document.getElementById(ids.c).value,
+            D: document.getElementById(ids.d).value
+        };
+        const temConteudo = Boolean(enVal.trim() || Object.values(vals).some(v => v.trim()));
+        const box = document.getElementById(ids.box);
+        box.style.display = temConteudo ? 'block' : 'none';
+        if (!temConteudo) return;
+
+        document.getElementById(ids.pEn).innerHTML = renderizarMatematica(enVal || '(Sem enunciado)');
+        const altsDiv = document.getElementById(ids.pAlts);
+        altsDiv.innerHTML = '';
+        ['A', 'B', 'C', 'D'].forEach(letra => {
+            if (vals[letra].trim()) {
+                altsDiv.innerHTML += `<div class="alt-item"><strong>${letra})</strong> ${renderizarMatematica(vals[letra])}</div>`;
+            }
+        });
+    }
+
+    function montarToolbarMatematica(containerId, escopo) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        const estruturas = [
+            { tipo: 'frac', label: 'Fração a/b', title: 'Inserir fração: \\frac{a}{b}' },
+            { tipo: 'sqrt', label: '√(x)', title: 'Inserir raiz quadrada: \\sqrt{x}' },
+            { tipo: 'nroot', label: 'ⁿ√(x)', title: 'Inserir raiz enésima: \\sqrt[3]{x}' },
+            { tipo: 'pow', label: 'xⁿ', title: 'Inserir potência/expoente: ^{n}' },
+            { tipo: 'sub', label: 'xₙ', title: 'Inserir índice/subscrito: _{n}' }
+        ];
+        const simbolos = [
+            '±', '×', '÷', '·', '≠', '≤', '≥', '≈', '∞', '°',
+            '²', '³', 'π', 'Δ', 'α', 'β', 'θ', '√', '∛',
+            '∈', '∉', '⊂', '∪', '∩', '→'
+        ];
+
+        const htmlEstruturas = estruturas.map(item =>
+            `<button type="button" class="math-btn struct" title="${item.title}" onmousedown="event.preventDefault()" onclick="inserirEstruturaMat('${escopo}', '${item.tipo}')">${item.label}</button>`
+        ).join('');
+        const htmlSimbolos = simbolos.map(sym =>
+            `<button type="button" class="math-btn" onmousedown="event.preventDefault()" onclick="inserirSimboloMat('${escopo}', '${sym}')">${sym}</button>`
+        ).join('');
+
+        el.innerHTML = `
+            <div class="math-toolbar-row">
+                <span class="math-toolbar-label">Fórmulas:</span>
+                ${htmlEstruturas}
+            </div>
+            <div class="math-toolbar-row">
+                <span class="math-toolbar-label">Símbolos:</span>
+                ${htmlSimbolos}
+            </div>
+        `;
+    }
+
+    async function extrairErroResposta(res, padrao) {
+        try {
+            const data = await res.json();
+            if (data && data.erro) return data.erro;
+        } catch (e) {
+            // Resposta não-JSON (ex.: erro HTTP 500)
+        }
+        return `${padrao} (HTTP ${res.status})`;
+    }
+
+    function atualizarSelectSeMudou(el, opcoes, valorDesejado) {
+        const sig = JSON.stringify(opcoes);
+        if (el.dataset.sig !== sig) {
+            if (document.activeElement === el) return;
+            el.innerHTML = '';
+            opcoes.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.label;
+                el.appendChild(opt);
+            });
+            el.dataset.sig = sig;
+        }
+        if (document.activeElement !== el) {
+            const valStr = valorDesejado === null || valorDesejado === undefined ? '' : String(valorDesejado);
+            if (el.value !== valStr) el.value = valStr;
+        }
+    }
+
+    function abrirAba(id, btn) {
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('[id^="navItem-"]').forEach(n => n.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if (btn) btn.classList.add('active');
+        const navItem = document.getElementById('navItem-' + id);
+        if (navItem) navItem.classList.add('active');
+    }
+
+    function abrirAbaPorId(id) {
+        const btn = document.getElementById('tabBtn-' + id);
+        abrirAba(id, btn);
+    }
+
+    async function carregarEstado() {
+        try {
+            const res = await fetch('/api/estado');
+            if (!res.ok) return;
+            dadosGlobais = await res.json();
+        } catch (err) {
+            return;
+        }
+        const s = dadosGlobais.sessao;
+
+        // Sidebar de Turmas (com filtro para muitas turmas)
+        renderizarListaTurmas();
+
+        // Select de Turma no Cadastro de Alunos
+        const selTurmaCad = document.getElementById('selTurmaCadastro');
+        const turmaCadPrevia = selTurmaCad.value;
+        const idsTurmas = new Set(dadosGlobais.turmas.map(t => String(t.id)));
+        const opcoesTurmas = dadosGlobais.turmas.map(t => {
+            const arqTxt = t.qtd_arquivados ? `, ${t.qtd_arquivados} arq.` : '';
+            return {
+                value: String(t.id),
+                label: `${t.nome} (${t.qtd_alunos || 0} presentes${arqTxt})`
+            };
+        });
+        const turmaCadFinal = (turmaCadPrevia && idsTurmas.has(turmaCadPrevia))
+            ? turmaCadPrevia
+            : (s.turma_atual_id !== null && s.turma_atual_id !== undefined ? String(s.turma_atual_id) : '');
+        atualizarSelectSeMudou(selTurmaCad, opcoesTurmas, turmaCadFinal);
+        if (turmaCadFinal && String(turmaCadastroCarregadaId) !== turmaCadFinal) {
+            carregarAlunosTurmaCadastro(true);
+        }
+
+        // Identifica pacotes atribuídos à turma ativa para destacar no Live View
+        const pacotesDaTurma = new Set(
+            dadosGlobais.pacotes
+                .filter(p => p.turmas_atribuidas.includes(s.turma_atual_id))
+                .map(p => p.id)
+        );
+
+        // Selects de Avaliação (sem destruir dropdown aberto)
+        const idsAtivos = new Set(dadosGlobais.avaliacoes_ativas.map(av => String(av.id)));
+        ['selAvaliacaoLive', 'selAvaliacaoScore', 'selAvaliacaoCadastro'].forEach(selId => {
+            const el = document.getElementById(selId);
+            const valorPrevio = el.value;
+            const opcoes = dadosGlobais.avaliacoes_ativas.map(av => {
+                const tagAtribuido = (selId === 'selAvaliacaoLive' && pacotesDaTurma.has(av.pacote_id))
+                    ? ' ★ [Atribuído]'
+                    : '';
+                return {
+                    value: String(av.id),
+                    label: `${av.titulo} (${av.qtd_questoes})${tagAtribuido}`
+                };
+            });
+            const valorFinal = (selId === 'selAvaliacaoCadastro' && valorPrevio && idsAtivos.has(valorPrevio))
+                ? valorPrevio
+                : s.avaliacao_atual_id;
+            atualizarSelectSeMudou(el, opcoes, valorFinal);
+        });
+        const avalCadAtual = document.getElementById('selAvaliacaoCadastro').value;
+        if (avalCadAtual && String(avaliacaoCadastroCarregadaId) !== avalCadAtual) {
+            carregarQuestoesCadastro();
+        } else if (!avalCadAtual) {
+            avaliacaoCadastroCarregadaId = null;
+            questoesCadastroCache = [];
+            document.getElementById('tituloListaQuestoesCadastro').textContent = '3. Questões do Conjunto Selecionado';
+            document.getElementById('tbodyQuestoesCadastro').innerHTML =
+                '<tr><td colspan="4" style="text-align:center; color:#64748b;">Crie ou selecione um conjunto.</td></tr>';
+        }
+
+        // Select de Pacotes no cadastro
+        const selPac = document.getElementById('selPacoteNovoConjunto');
+        const pacPrevio = selPac.value;
+        const idsPacotes = new Set(dadosGlobais.pacotes.map(p => String(p.id)));
+        const opcoesPacotes = [{ value: '', label: '(Sem pacote)' }].concat(
+            dadosGlobais.pacotes.map(p => ({ value: String(p.id), label: p.nome }))
+        );
+        const pacFinal = (pacPrevio && idsPacotes.has(pacPrevio)) ? pacPrevio : '';
+        atualizarSelectSeMudou(selPac, opcoesPacotes, pacFinal);
+
+        // Select de Questões
+        const selQ = document.getElementById('selQuestaoLive');
+        const opcoesQuestoes = dadosGlobais.questoes.map((q, idx) => ({
+            value: String(q.id),
+            label: `Questão ${idx + 1}`
+        }));
+        atualizarSelectSeMudou(selQ, opcoesQuestoes, s.questao_atual_id);
+
+        // Botões e Câmera no Live View
+        const btnCap = document.getElementById('btnCaptura');
+        btnCap.textContent = s.captura_ativa ? '⏸ Pausar Captura' : '▶ Iniciar Captura';
+        btnCap.className = s.captura_ativa ? 'btn btn-stop' : 'btn btn-start';
+
+        const btnGab = document.getElementById('btnGabarito');
+        btnGab.textContent = s.mostrar_gabarito ? '🙈 Ocultar Gabarito' : '👁 Mostrar Gabarito';
+        btnGab.className = s.mostrar_gabarito ? 'btn btn-primary' : 'btn btn-sec';
+
+        const btnGraf = document.getElementById('btnGraficoProj');
+        btnGraf.textContent = s.exibir_grafico ? '📊 Ocultar Gráfico' : '📊 Gráfico no Projetor';
+        btnGraf.className = s.exibir_grafico ? 'btn btn-primary' : 'btn btn-sec';
+
+        const btnEsp = document.getElementById('btnEspelho');
+        btnEsp.textContent = s.espelhar_camera ? '⇄ Espelho: Ativo' : '⇄ Espelhar';
+        btnEsp.className = s.espelhar_camera ? 'btn btn-primary' : 'btn btn-sec';
+
+        const selCam = document.getElementById('selCamera');
+        if (document.activeElement !== selCam && s.camera_index !== null && s.camera_index !== undefined) {
+            selCam.value = String(s.camera_index);
+        }
+
+        // Projeção da Questão Atual
+        const qAtual = dadosGlobais.questao_atual;
+        if (qAtual) {
+            document.getElementById('txtEnunciado').innerHTML = renderizarMatematica(qAtual.enunciado);
+            const gridAlt = document.getElementById('gridAlternativas');
+            gridAlt.innerHTML = '';
+            const mapaAlts = { A: qAtual.alt_a, B: qAtual.alt_b, C: qAtual.alt_c, D: qAtual.alt_d };
+            ['A', 'B', 'C', 'D'].forEach(letra => {
+                const destaque = (s.mostrar_gabarito && letra === qAtual.gabarito) ? 'correta-destaque' : '';
+                gridAlt.innerHTML += `<div class="alt-item ${destaque}"><strong>${letra})</strong> ${renderizarMatematica(mapaAlts[letra] || '')}</div>`;
+            });
+            document.getElementById('kpiGab').textContent = s.mostrar_gabarito ? qAtual.gabarito : '•••';
+        } else {
+            document.getElementById('txtEnunciado').textContent = 'Nenhuma questão cadastrada neste conjunto.';
+            document.getElementById('gridAlternativas').innerHTML = '';
+            document.getElementById('kpiGab').textContent = '-';
+        }
+
+        // KPIs e Barras Live View
+        const r = dadosGlobais.resumo;
+        const pct = r.respondidos > 0 ? Math.round((r.acertos / r.respondidos) * 100) : 0;
+        document.getElementById('kpiLidos').textContent = `${r.respondidos}/${r.total_alunos}`;
+        document.getElementById('kpiTaxa').textContent = `${pct}%`;
+
+        const barrasDiv = document.getElementById('barrasLive');
+        barrasDiv.innerHTML = '';
+        ['A', 'B', 'C', 'D'].forEach(letra => {
+            const qtd = r.contagem[letra] || 0;
+            const w = r.total_alunos > 0 ? (qtd / r.total_alunos) * 100 : 0;
+            const cls = (s.mostrar_gabarito && qAtual && letra === qAtual.gabarito) ? 'bar-fill gab' : 'bar-fill';
+            barrasDiv.innerHTML += `
+                <div class="bar-row">
+                    <strong style="width: 24px;">${letra}</strong>
+                    <div class="bar-track"><div class="${cls}" style="width: ${w}%"></div></div>
+                    <span style="width: 32px; text-align: right;">${qtd}</span>
+                </div>
+            `;
+        });
+
+        // Tabela Live View (apenas presentes) + faixa de arquivados/ausentes
+        const tbody = document.getElementById('tbodyAlunosLive');
+        tbody.innerHTML = '';
+        if (dadosGlobais.alunos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">Nenhum estudante presente/ativo nesta turma.</td></tr>';
+        } else {
+            dadosGlobais.alunos.forEach(a => {
+                let st = '<span class="pill pill-wait">Aguardando</span>';
+                if (a.alternativa) {
+                    st = a.correta === 1 ? '<span class="pill pill-ok">Acerto</span>' : '<span class="pill pill-err">Erro</span>';
+                }
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${String(a.aruco_id).padStart(2, '0')}</strong></td>
+                        <td>${escapeHtml(a.nome)}</td>
+                        <td><strong>${escapeHtml(a.alternativa || '-')}</strong></td>
+                        <td>${st}</td>
+                        <td style="text-align: right;">
+                            <button class="btn btn-sm btn-sec" title="Arquivar estudante ausente nesta aula" onclick="alterarStatusAluno(${a.id}, false)">Ausente</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        const arquivados = dadosGlobais.alunos_arquivados || [];
+        const boxArq = document.getElementById('boxArquivadosLive');
+        if (arquivados.length > 0) {
+            boxArq.style.display = 'block';
+            document.getElementById('tituloArquivadosLive').textContent = `Ausentes / Arquivados (${arquivados.length})`;
+            const listaArq = document.getElementById('listaArquivadosLive');
+            listaArq.innerHTML = '';
+            arquivados.forEach(a => {
+                listaArq.innerHTML += `
+                    <span style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:16px; padding:3px 8px; font-size:0.78rem; color:#475569;">
+                        <strong>${String(a.aruco_id).padStart(2, '0')}</strong> ${escapeHtml(a.nome)}
+                        <button class="btn btn-sm btn-start" style="padding:1px 6px; font-size:0.72rem;" onclick="alterarStatusAluno(${a.id}, true)">♻ Ativar</button>
+                    </span>
+                `;
+            });
+        } else {
+            boxArq.style.display = 'none';
+        }
+
+        renderizarBiblioteca();
+        renderizarScoresheet();
+    }
+
+    function renderizarBiblioteca(forcar = false) {
+        if (!dadosGlobais) return;
+
+        // Lista de Pacotes à esquerda
+        const listaPac = document.getElementById('listaPacotesLib');
+        listaPac.innerHTML = `
+            <div class="nav-item ${pacoteFiltroId === 'TODOS' ? 'active' : ''}" onclick="filtrarPacote('TODOS')">
+                <span>📚 Todos os Conjuntos</span>
+            </div>
+        `;
+        dadosGlobais.pacotes.forEach(p => {
+            const ativo = pacoteFiltroId === p.id ? 'active' : '';
+            listaPac.innerHTML += `
+                <div class="nav-item ${ativo}" onclick="filtrarPacote(${p.id})">
+                    <span>📁 ${escapeHtml(p.nome)}</span>
+                    <span style="font-size:0.75rem; color:#64748b;">${p.qtd_conjuntos}</span>
+                </div>
+            `;
+        });
+
+        // Painel de Detalhes, Atribuição, Edição e Exclusão do Pacote
+        const painelDet = document.getElementById('painelDetalhesPacote');
+        const pacSelecionado = dadosGlobais.pacotes.find(p => p.id === pacoteFiltroId);
+
+        if (pacSelecionado) {
+            painelDet.style.display = 'flex';
+            document.getElementById('detPacoteNome').textContent = pacSelecionado.nome;
+            document.getElementById('detPacoteMeta').textContent =
+                `${pacSelecionado.disciplina || 'Matemática'} • ${pacSelecionado.nivel || 'Ensino Fundamental'}`;
+
+            const badgesDiv = document.getElementById('detPacoteTurmas');
+            if (pacSelecionado.turmas_atribuidas.length === 0) {
+                badgesDiv.innerHTML = '<span style="font-size:0.78rem; color:#64748b;">Nenhuma turma atribuída</span>';
+            } else {
+                badgesDiv.innerHTML = '<span style="font-size:0.78rem; font-weight:600; color:#475569;">Atribuído a:</span>';
+                pacSelecionado.turmas_atribuidas.forEach(tid => {
+                    const tObj = dadosGlobais.turmas.find(t => t.id === tid);
+                    if (tObj) {
+                        badgesDiv.innerHTML += `
+                            <span class="turma-chip-badge">
+                                <span class="dot" style="background:${escapeHtml(tObj.cor)};"></span>${escapeHtml(tObj.nome)}
+                            </span>
+                        `;
+                    }
+                });
+            }
+        } else {
+            painelDet.style.display = 'none';
+        }
+
+        // Tabela de Conjuntos (evita fechar <select> aberto durante polling)
+        const termo = document.getElementById('filtroBiblioteca').value.toLowerCase();
+        const tbody = document.getElementById('tbodyBiblioteca');
+        const novaAssinatura = JSON.stringify({
+            pacoteFiltroId,
+            vendoLixeira,
+            termo,
+            pacotes: dadosGlobais.pacotes.map(p => [p.id, p.nome]),
+            avaliacoes: dadosGlobais.todas_avaliacoes.map(a => [a.id, a.titulo, a.pacote_id, a.na_lixeira, a.qtd_questoes, a.modificado_em])
+        });
+
+        if (!forcar && (tbody.contains(document.activeElement) || novaAssinatura === assinaturaBiblioteca)) {
+            return;
+        }
+        assinaturaBiblioteca = novaAssinatura;
+        tbody.innerHTML = '';
+
+        const listaFiltrada = dadosGlobais.todas_avaliacoes.filter(av => {
+            const matchLixeira = vendoLixeira ? av.na_lixeira === 1 : av.na_lixeira === 0;
+            const matchPacote = pacoteFiltroId === 'TODOS' || av.pacote_id === pacoteFiltroId;
+            const matchTexto = av.titulo.toLowerCase().includes(termo);
+            return matchLixeira && matchPacote && matchTexto;
+        });
+
+        if (listaFiltrada.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748b;">Nenhum conjunto encontrado neste pacote.</td></tr>';
+            return;
+        }
+
+        listaFiltrada.forEach(av => {
+            let optionsPacotes = '<option value="">Sem pacote</option>';
+            dadosGlobais.pacotes.forEach(p => {
+                const sel = av.pacote_id === p.id ? 'selected' : '';
+                optionsPacotes += `<option value="${p.id}" ${sel}>${escapeHtml(p.nome)}</option>`;
+            });
+
+            const acoesHtml = vendoLixeira
+                ? `<button class="btn btn-sm btn-start" onclick="alterarLixeira(${av.id}, false)">♻ Restaurar</button>`
+                : `
+                    <button class="btn btn-sm btn-start" onclick="jogarAgora(${av.id})">▶ Jogar agora</button>
+                    <button class="btn btn-sm btn-primary" onclick="gerenciarQuestoesAvaliacao(${av.id})">✏️ Questões</button>
+                    <button class="btn btn-sm btn-sec" onclick="duplicarAvaliacao(${av.id})">Duplicar</button>
+                    <button class="btn btn-sm btn-danger" onclick="alterarLixeira(${av.id}, true)">Lixeira</button>
+                  `;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td><span class="badge-qtd">${av.qtd_questoes}</span></td>
+                    <td><strong>${escapeHtml(av.titulo)}</strong></td>
+                    <td>
+                        <select style="padding: 3px 6px; font-size: 0.78rem;" onchange="moverAvaliacao(${av.id}, this.value)">
+                            ${optionsPacotes}
+                        </select>
+                    </td>
+                    <td>${escapeHtml(av.modificado_em)}</td>
+                    <td style="text-align: right; white-space: nowrap;">${acoesHtml}</td>
+                </tr>
+            `;
+        });
+    }
+
+    function renderizarScoresheet() {
+        if (!dadosGlobais) return;
+        const tabela = document.getElementById('tabelaScoresheet');
+        const mostrarCartao = document.getElementById('chkNumCartao').checked;
+        const mostrarConjunto = document.getElementById('chkMostrarConjunto').checked;
+        const incluirArquivados = document.getElementById('chkIncluirArquivados').checked;
+        const modo = document.getElementById('modoPontuacao').value;
+        const questoes = mostrarConjunto ? dadosGlobais.questoes : [];
+        const alunos = incluirArquivados
+            ? [...dadosGlobais.alunos, ...(dadosGlobais.alunos_arquivados || [])].sort((a, b) => a.aruco_id - b.aruco_id)
+            : dadosGlobais.alunos;
+
+        const btnCsv = document.getElementById('btnExportarCsv');
+        if (btnCsv) {
+            btnCsv.href = incluirArquivados ? '/exportar_scoresheet?incluir_arquivados=1' : '/exportar_scoresheet';
+        }
+
+        const mapaResp = {};
+        dadosGlobais.matriz_respostas.forEach(r => {
+            mapaResp[`${r.aluno_id}_${r.questao_id}`] = r;
+        });
+
+        let html = '<thead><tr>';
+        if (mostrarCartao) html += '<th style="width: 70px;">Cartão</th>';
+        html += '<th class="nome-col">Estudante</th><th style="width: 130px;">Total</th>';
+        questoes.forEach((q, idx) => {
+            html += `<th title="${escapeHtml(q.enunciado)}">Q${idx + 1} (${escapeHtml(q.gabarito)})</th>`;
+        });
+        html += '</tr></thead><tbody>';
+
+        let somaPctAlunos = 0;
+        let alunosAvaliados = 0;
+        const mediasPorQuestao = questoes.map(q => {
+            let acertosQ = 0;
+            let respQ = 0;
+            alunos.forEach(al => {
+                const r = mapaResp[`${al.id}_${q.id}`];
+                if (r) {
+                    respQ++;
+                    if (r.correta === 1) acertosQ++;
+                }
+            });
+            return respQ > 0 ? `${Math.round((acertosQ / respQ) * 100)}%` : '-';
+        });
+
+        let linhasAlunosHtml = '';
+        alunos.forEach(al => {
+            let acertos = 0;
+            let respondidas = 0;
+            let celulasHtml = '';
+
+            dadosGlobais.questoes.forEach(q => {
+                const r = mapaResp[`${al.id}_${q.id}`];
+                if (r) {
+                    respondidas++;
+                    if (r.correta === 1) acertos++;
+                }
+                if (mostrarConjunto) {
+                    if (r) {
+                        const cls = r.correta === 1 ? 'cell-ok' : 'cell-err';
+                        celulasHtml += `<td class="${cls}">${escapeHtml(r.alternativa)}</td>`;
+                    } else {
+                        celulasHtml += '<td class="cell-empty">-</td>';
+                    }
+                }
+            });
+
+            const totalQ = dadosGlobais.questoes.length;
+            let notaTxt = 'Abs.';
+            let notaCls = 'cell-abs';
+
+            if (respondidas > 0 && totalQ > 0) {
+                const pctAluno = Math.round((acertos / totalQ) * 100);
+                somaPctAlunos += pctAluno;
+                alunosAvaliados++;
+                notaTxt = modo === 'pct' ? `${pctAluno}%` : `${acertos} / ${totalQ}`;
+                notaCls = '';
+            }
+
+            linhasAlunosHtml += '<tr>';
+            if (mostrarCartao) linhasAlunosHtml += `<td><strong>${String(al.aruco_id).padStart(2, '0')}</strong></td>`;
+            const tagArq = al.ativo === 0 ? ' <span class="pill pill-wait">Arq.</span>' : '';
+            linhasAlunosHtml += `<td class="nome-col">${escapeHtml(al.nome)}${tagArq}</td><td class="${notaCls}"><strong>${notaTxt}</strong></td>${celulasHtml}</tr>`;
+        });
+
+        const mediaGeralTurma = alunosAvaliados > 0 ? `${Math.round(somaPctAlunos / alunosAvaliados)}%` : '-';
+        html += '<tr class="row-media">';
+        if (mostrarCartao) html += '<td>-</td>';
+        html += `<td class="nome-col">Média da Turma</td><td>${mediaGeralTurma}</td>`;
+        mediasPorQuestao.forEach(m => { html += `<td>${m}</td>`; });
+        html += '</tr>';
+
+        html += linhasAlunosHtml + '</tbody>';
+        tabela.innerHTML = html;
+    }
+
+    // --- FUNÇÕES DOS MODAIS (PACOTE E QUESTÃO) ---
+    function fecharModais() {
+        document.getElementById('modalEditarPacote').classList.remove('aberto');
+        document.getElementById('modalAtribuirPacote').classList.remove('aberto');
+        document.getElementById('modalEditarQuestao').classList.remove('aberto');
+    }
+
+    function gerenciarQuestoesAvaliacao(aid) {
+        const sel = document.getElementById('selAvaliacaoCadastro');
+        sel.value = String(aid);
+        carregarQuestoesCadastro();
+        abrirAbaPorId('cadastros');
+    }
+
+    async function carregarQuestoesCadastro() {
+        const sel = document.getElementById('selAvaliacaoCadastro');
+        const aid = sel ? sel.value : '';
+        const tbody = document.getElementById('tbodyQuestoesCadastro');
+        const titulo = document.getElementById('tituloListaQuestoesCadastro');
+        if (!aid) {
+            avaliacaoCadastroCarregadaId = null;
+            questoesCadastroCache = [];
+            titulo.textContent = '3. Questões do Conjunto Selecionado';
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Crie ou selecione um conjunto.</td></tr>';
+            return;
+        }
+        try {
+            const res = await fetch(`/api/avaliacoes/${aid}/questoes`);
+            if (!res.ok) return;
+            const data = await res.json();
+            avaliacaoCadastroCarregadaId = String(aid);
+            questoesCadastroCache = data.questoes || [];
+            titulo.textContent = `3. Questões — ${data.avaliacao.titulo} (${questoesCadastroCache.length})`;
+
+            if (questoesCadastroCache.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Nenhuma questão cadastrada neste conjunto.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+            questoesCadastroCache.forEach((q, idx) => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>Q${idx + 1}</strong></td>
+                        <td>${renderizarMatematica(q.enunciado)}</td>
+                        <td><span class="badge-qtd">${escapeHtml(q.gabarito)}</span></td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <button class="btn btn-sm btn-primary" onclick="abrirModalEditarQuestaoPorId(${q.id})">✏️ Editar</button>
+                            <button class="btn btn-sm btn-danger" onclick="excluirQuestao(${q.id})">Excluir</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            console.error('Erro ao carregar questões do conjunto:', err);
+        }
+    }
+
+    function abrirModalEditarQuestao(q) {
+        if (!q || !dadosGlobais) return;
+        document.getElementById('editQuestaoId').value = q.id;
+        const selAv = document.getElementById('editQuestaoAvaliacao');
+        selAv.innerHTML = '';
+        dadosGlobais.avaliacoes_ativas.forEach(av => {
+            const opt = document.createElement('option');
+            opt.value = av.id;
+            opt.textContent = av.titulo;
+            selAv.appendChild(opt);
+        });
+        selAv.value = String(q.avaliacao_id);
+        document.getElementById('editQuestaoEnunciado').value = q.enunciado || '';
+        document.getElementById('editQuestaoAltA').value = q.alt_a || '';
+        document.getElementById('editQuestaoAltB').value = q.alt_b || '';
+        document.getElementById('editQuestaoAltC').value = q.alt_c || '';
+        document.getElementById('editQuestaoAltD').value = q.alt_d || '';
+        document.getElementById('editQuestaoGabarito').value = q.gabarito || 'A';
+        campoMatAtivo.edit = document.getElementById('editQuestaoEnunciado');
+        atualizarPreviewMat('edit');
+        document.getElementById('modalEditarQuestao').classList.add('aberto');
+    }
+
+    function abrirModalEditarQuestaoAtual() {
+        if (!dadosGlobais || !dadosGlobais.questao_atual) {
+            alert('Nenhuma questão selecionada para editar.');
+            return;
+        }
+        abrirModalEditarQuestao(dadosGlobais.questao_atual);
+    }
+
+    function abrirModalEditarQuestaoPorId(qid) {
+        const q = questoesCadastroCache.find(item => item.id === qid)
+            || (dadosGlobais && dadosGlobais.questoes.find(item => item.id === qid));
+        if (!q) return;
+        abrirModalEditarQuestao(q);
+    }
+
+    async function salvarEdicaoQuestao() {
+        const qid = document.getElementById('editQuestaoId').value;
+        const payload = {
+            avaliacao_id: document.getElementById('editQuestaoAvaliacao').value,
+            enunciado: document.getElementById('editQuestaoEnunciado').value,
+            alt_a: document.getElementById('editQuestaoAltA').value,
+            alt_b: document.getElementById('editQuestaoAltB').value,
+            alt_c: document.getElementById('editQuestaoAltC').value,
+            alt_d: document.getElementById('editQuestaoAltD').value,
+            gabarito: document.getElementById('editQuestaoGabarito').value
+        };
+        try {
+            const res = await fetch(`/api/questoes/${qid}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                fecharModais();
+                assinaturaBiblioteca = '';
+                await carregarEstado();
+                carregarQuestoesCadastro();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao editar questão.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function excluirQuestao(qid) {
+        if (!confirm('Deseja excluir esta questão permanentemente?\nAs respostas registradas para ela também serão removidas.')) {
+            return;
+        }
+        try {
+            const res = await fetch(`/api/questoes/${qid}`, { method: 'DELETE' });
+            if (res.ok) {
+                assinaturaBiblioteca = '';
+                await carregarEstado();
+                carregarQuestoesCadastro();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao excluir questão.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    function abrirModalEditarPacote() {
+        if (!dadosGlobais) return;
+        const pac = dadosGlobais.pacotes.find(p => p.id === pacoteFiltroId);
+        if (!pac) return;
+        document.getElementById('editPacoteNome').value = pac.nome;
+        document.getElementById('editPacoteDisciplina').value = pac.disciplina || 'Matemática';
+        document.getElementById('editPacoteNivel').value = pac.nivel || 'Ensino Fundamental';
+        document.getElementById('modalEditarPacote').classList.add('aberto');
+    }
+
+    async function salvarEdicaoPacote() {
+        const payload = {
+            nome: document.getElementById('editPacoteNome').value,
+            disciplina: document.getElementById('editPacoteDisciplina').value,
+            nivel: document.getElementById('editPacoteNivel').value
+        };
+        try {
+            const res = await fetch(`/api/pacotes/${pacoteFiltroId}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                fecharModais();
+                carregarEstado();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao editar pacote.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    function abrirModalAtribuir() {
+        if (!dadosGlobais) return;
+        const pac = dadosGlobais.pacotes.find(p => p.id === pacoteFiltroId);
+        if (!pac) return;
+        const container = document.getElementById('listaCheckboxesTurmas');
+        container.innerHTML = '';
+        dadosGlobais.turmas.forEach(t => {
+            const marcado = pac.turmas_atribuidas.includes(t.id) ? 'checked' : '';
+            container.innerHTML += `
+                <label class="check-turma-row">
+                    <input type="checkbox" class="chk-atribuir-turma" value="${t.id}" ${marcado}>
+                    <span class="dot" style="background:${escapeHtml(t.cor)};"></span>
+                    <strong>${escapeHtml(t.nome)}</strong>
+                </label>
+            `;
+        });
+        document.getElementById('modalAtribuirPacote').classList.add('aberto');
+    }
+
+    async function salvarAtribuicaoTurmas() {
+        const turma_ids = Array.from(document.querySelectorAll('.chk-atribuir-turma:checked'))
+            .map(el => parseInt(el.value, 10));
+        try {
+            const res = await fetch(`/api/pacotes/${pacoteFiltroId}/atribuir`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ turma_ids })
+            });
+            if (!res.ok) {
+                alert(await extrairErroResposta(res, 'Erro ao atribuir turmas.'));
+                return;
+            }
+            fecharModais();
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function excluirPacoteAtual() {
+        if (!dadosGlobais) return;
+        const pac = dadosGlobais.pacotes.find(p => p.id === pacoteFiltroId);
+        if (!pac) return;
+        if (!confirm(`Deseja excluir o pacote "${pac.nome}"?\nOs conjuntos dentro dele não serão apagados (ficarão como "Sem pacote").`)) {
+            return;
+        }
+        try {
+            await fetch(`/api/pacotes/${pac.id}`, { method: 'DELETE' });
+            pacoteFiltroId = 'TODOS';
+            assinaturaBiblioteca = '';
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    // --- DEMAIS AÇÕES ---
+    async function postSessao(payload) {
+        try {
+            const res = await fetch('/api/sessao', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) carregarEstado();
+        } catch (err) {
+            console.error('Erro ao atualizar sessão:', err);
+        }
+    }
+
+    function mudarTurma(id) { postSessao({ turma_atual_id: id }); }
+    function mudarAvaliacao(id) {
+        const num = parseInt(id, 10);
+        if (!Number.isNaN(num)) postSessao({ avaliacao_atual_id: num });
+    }
+    function mudarQuestao(id) {
+        const num = parseInt(id, 10);
+        if (!Number.isNaN(num)) postSessao({ questao_atual_id: num });
+    }
+    function mudarCamera(idx) {
+        const num = parseInt(idx, 10);
+        if (!Number.isNaN(num)) postSessao({ camera_index: num });
+    }
+    function alternarCaptura() {
+        if (!dadosGlobais) return;
+        postSessao({ captura_ativa: !dadosGlobais.sessao.captura_ativa });
+    }
+    function alternarEspelho() {
+        if (!dadosGlobais) return;
+        postSessao({ espelhar_camera: !dadosGlobais.sessao.espelhar_camera });
+    }
+    function alternarGabarito() {
+        if (!dadosGlobais) return;
+        postSessao({ mostrar_gabarito: !dadosGlobais.sessao.mostrar_gabarito });
+    }
+    function alternarGrafico() {
+        if (!dadosGlobais) return;
+        postSessao({ exibir_grafico: !dadosGlobais.sessao.exibir_grafico });
+    }
+
+    function filtrarPacote(id) {
+        pacoteFiltroId = id;
+        renderizarBiblioteca(true);
+    }
+
+    function alternarVisaoLixeira() {
+        vendoLixeira = !vendoLixeira;
+        const btn = document.getElementById('btnVerLixeira');
+        btn.textContent = vendoLixeira ? '← Voltar aos Conjuntos' : '🗑 Ver Lixeira';
+        renderizarBiblioteca(true);
+    }
+
+    async function criarPacote() {
+        const nome = document.getElementById('novoPacoteNome').value;
+        try {
+            const res = await fetch('/api/pacotes', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ nome })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                document.getElementById('novoPacoteNome').value = '';
+                pacoteFiltroId = data.id;
+                assinaturaBiblioteca = '';
+                carregarEstado();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao criar pacote.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function moverAvaliacao(aid, pacoteId) {
+        try {
+            const res = await fetch(`/api/avaliacoes/${aid}/mover`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ pacote_id: pacoteId })
+            });
+            if (!res.ok) {
+                alert(await extrairErroResposta(res, 'Erro ao mover conjunto.'));
+            }
+            assinaturaBiblioteca = '';
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function duplicarAvaliacao(aid) {
+        try {
+            const res = await fetch(`/api/avaliacoes/${aid}/duplicar`, { method: 'POST' });
+            if (!res.ok) alert(await extrairErroResposta(res, 'Erro ao duplicar conjunto.'));
+            assinaturaBiblioteca = '';
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function alterarLixeira(aid, naLixeira) {
+        try {
+            const res = await fetch(`/api/avaliacoes/${aid}/lixeira`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ na_lixeira: naLixeira })
+            });
+            if (!res.ok) alert(await extrairErroResposta(res, 'Erro ao atualizar lixeira.'));
+            assinaturaBiblioteca = '';
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function jogarAgora(aid) {
+        try {
+            await fetch(`/api/avaliacoes/${aid}/jogar`, { method: 'POST' });
+            await carregarEstado();
+            abrirAbaPorId('live');
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function limparRespostas() {
+        try {
+            await fetch('/api/limpar_respostas', { method: 'POST' });
+            carregarEstado();
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    function renderizarListaTurmas() {
+        if (!dadosGlobais) return;
+        const s = dadosGlobais.sessao;
+        const filtro = (document.getElementById('filtroTurmasSidebar')?.value || '').trim().toLowerCase();
+        const listaT = document.getElementById('listaTurmas');
+        listaT.innerHTML = '';
+
+        const turmasFiltradas = dadosGlobais.turmas.filter(t => t.nome.toLowerCase().includes(filtro));
+        if (turmasFiltradas.length === 0) {
+            listaT.innerHTML = '<div style="font-size:0.8rem; color:#64748b; padding:6px 8px;">Nenhuma turma encontrada.</div>';
+            return;
+        }
+
+        turmasFiltradas.forEach(t => {
+            const ativo = t.id === s.turma_atual_id ? 'active' : '';
+            listaT.innerHTML += `
+                <div class="nav-item ${ativo}" onclick="mudarTurma(${t.id})">
+                    <span style="display:flex; align-items:center; gap:8px; overflow:hidden;">
+                        <span class="dot" style="background: ${escapeHtml(t.cor)};"></span>
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.nome)}</span>
+                    </span>
+                    <span style="font-size:0.74rem; color:#64748b; flex-shrink:0;">${t.qtd_alunos || 0}</span>
+                </div>
+            `;
+        });
+    }
+
+    async function carregarAlunosTurmaCadastro(atualizarInicioId = false) {
+        const sel = document.getElementById('selTurmaCadastro');
+        const tid = sel ? sel.value : '';
+        const tbody = document.getElementById('tbodyAlunosCadastro');
+        const titulo = document.getElementById('tituloListaAlunosTurma');
+        if (!tid) {
+            turmaCadastroCarregadaId = null;
+            titulo.textContent = 'Estudantes da Turma Selecionada';
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Crie ou selecione uma turma.</td></tr>';
+            return;
+        }
+        try {
+            const res = await fetch(`/api/turmas/${tid}/alunos`);
+            if (!res.ok) return;
+            const data = await res.json();
+            turmaCadastroCarregadaId = String(tid);
+            const ativosQtd = data.alunos.filter(a => a.ativo !== 0).length;
+            const arqQtd = data.alunos.length - ativosQtd;
+            titulo.textContent = arqQtd > 0
+                ? `Estudantes — ${data.turma.nome} (${ativosQtd} presentes, ${arqQtd} arq.)`
+                : `Estudantes — ${data.turma.nome} (${ativosQtd})`;
+            const btnReat = document.getElementById('btnReativarTodosCad');
+            if (btnReat) btnReat.style.display = arqQtd > 0 ? 'inline-block' : 'none';
+
+            if (atualizarInicioId) {
+                document.getElementById('inicioIdLote').value = data.proximo_aruco_id;
+            }
+
+            if (data.alunos.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">Nenhum estudante vinculado a esta turma ainda.</td></tr>';
+                return;
+            }
+
+            const turmasLista = dadosGlobais ? dadosGlobais.turmas : [];
+            tbody.innerHTML = '';
+            data.alunos.forEach(al => {
+                let opcoesMove = '';
+                turmasLista.forEach(t => {
+                    const selected = t.id === al.turma_id ? 'selected' : '';
+                    opcoesMove += `<option value="${t.id}" ${selected}>${escapeHtml(t.nome)}</option>`;
+                });
+                const nomeSeguro = escapeHtml(al.nome);
+                const arquivado = al.ativo === 0;
+                const estiloLinha = arquivado ? 'style="opacity: 0.65; background: #f8fafc;"' : '';
+                const tagStatus = arquivado ? ' <span class="pill pill-wait">Ausente</span>' : '';
+                const btnStatus = arquivado
+                    ? `<button class="btn btn-sm btn-start" onclick="alterarStatusAluno(${al.id}, true)">♻ Ativar</button>`
+                    : `<button class="btn btn-sm btn-sec" onclick="alterarStatusAluno(${al.id}, false)">Arquivar</button>`;
+                tbody.innerHTML += `
+                    <tr ${estiloLinha}>
+                        <td><strong>${String(al.aruco_id).padStart(2, '0')}</strong></td>
+                        <td>${nomeSeguro}${tagStatus}</td>
+                        <td>
+                            <select style="padding: 3px 6px; font-size: 0.78rem; width: 100%;" onchange="moverAlunoTurma(${al.id}, this.value)">
+                                ${opcoesMove}
+                            </select>
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            ${btnStatus}
+                            <button class="btn btn-sm btn-danger" data-nome="${nomeSeguro}" onclick="excluirAluno(${al.id}, this.dataset.nome)">Remover</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        } catch (err) {
+            console.error('Erro ao carregar alunos da turma:', err);
+        }
+    }
+
+    async function alterarStatusAluno(alunoId, ativo) {
+        try {
+            const res = await fetch(`/api/alunos/${alunoId}/status`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ ativo })
+            });
+            if (res.ok) {
+                await carregarEstado();
+                carregarAlunosTurmaCadastro(false);
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao alterar status do estudante.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function reativarTodosTurma(tid) {
+        if (!tid) return;
+        try {
+            const res = await fetch(`/api/turmas/${tid}/alunos/reativar_todos`, { method: 'POST' });
+            if (res.ok) {
+                await carregarEstado();
+                carregarAlunosTurmaCadastro(false);
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao reativar estudantes.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    function reativarTodosTurmaAtual() {
+        if (!dadosGlobais || !dadosGlobais.sessao.turma_atual_id) return;
+        reativarTodosTurma(dadosGlobais.sessao.turma_atual_id);
+    }
+
+    function reativarTodosTurmaCadastro() {
+        const tid = document.getElementById('selTurmaCadastro').value;
+        reativarTodosTurma(tid);
+    }
+
+    async function moverAlunoTurma(alunoId, novaTurmaId) {
+        try {
+            const res = await fetch(`/api/alunos/${alunoId}/mover`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ turma_id: novaTurmaId })
+            });
+            if (res.ok) {
+                await carregarEstado();
+                carregarAlunosTurmaCadastro(false);
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao mover estudante.'));
+                carregarAlunosTurmaCadastro(false);
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function excluirAluno(alunoId, nome) {
+        if (!confirm(`Remover "${nome}" desta turma?\nAs respostas vinculadas a este estudante também serão removidas.`)) {
+            return;
+        }
+        try {
+            const res = await fetch(`/api/alunos/${alunoId}`, { method: 'DELETE' });
+            if (res.ok) {
+                await carregarEstado();
+                carregarAlunosTurmaCadastro(true);
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao remover estudante.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function criarTurma() {
+        const nome = document.getElementById('novaTurmaNome').value;
+        const cor = document.getElementById('novaTurmaCor').value;
+        try {
+            const res = await fetch('/api/turmas', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ nome, cor })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                document.getElementById('novaTurmaNome').value = '';
+                await carregarEstado();
+                if (data.id) {
+                    const sel = document.getElementById('selTurmaCadastro');
+                    sel.value = String(data.id);
+                    carregarAlunosTurmaCadastro(true);
+                }
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao criar turma.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function salvarAlunosLote() {
+        const turma_id = document.getElementById('selTurmaCadastro').value;
+        const lista = document.getElementById('listaAlunosLote').value;
+        const inicio_id = document.getElementById('inicioIdLote').value;
+        if (!turma_id) {
+            alert('Selecione uma turma de destino antes de vincular os estudantes.');
+            return;
+        }
+        try {
+            const res = await fetch('/api/alunos/lote', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ turma_id, lista, inicio_id })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                alert(`${data.inseridos} estudante(s) vinculado(s) à turma "${data.turma_nome}"!`);
+                document.getElementById('listaAlunosLote').value = '';
+                await carregarEstado();
+                carregarAlunosTurmaCadastro(true);
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao vincular estudantes.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function criarAvaliacao() {
+        const titulo = document.getElementById('tituloAvaliacao').value;
+        const pacote_id = document.getElementById('selPacoteNovoConjunto').value;
+        try {
+            const res = await fetch('/api/avaliacoes', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ titulo, pacote_id })
+            });
+            if (res.ok) {
+                alert('Conjunto criado com sucesso!');
+                document.getElementById('tituloAvaliacao').value = '';
+                assinaturaBiblioteca = '';
+                carregarEstado();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao criar conjunto.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    async function criarQuestao() {
+        const payload = {
+            avaliacao_id: document.getElementById('selAvaliacaoCadastro').value,
+            enunciado: document.getElementById('qEnunciado').value,
+            alt_a: document.getElementById('qAltA').value,
+            alt_b: document.getElementById('qAltB').value,
+            alt_c: document.getElementById('qAltC').value,
+            alt_d: document.getElementById('qAltD').value,
+            gabarito: document.getElementById('qGabarito').value
+        };
+        try {
+            const res = await fetch('/api/questoes', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+                alert('Questão adicionada ao conjunto!');
+                ['qEnunciado', 'qAltA', 'qAltB', 'qAltC', 'qAltD'].forEach(id => document.getElementById(id).value = '');
+                atualizarPreviewMat('cad');
+                assinaturaBiblioteca = '';
+                await carregarEstado();
+                carregarQuestoesCadastro();
+            } else {
+                alert(await extrairErroResposta(res, 'Erro ao salvar questão.'));
+            }
+        } catch (err) {
+            alert('Falha de comunicação com o servidor local.');
+        }
+    }
+
+    montarToolbarMatematica('mathToolbarCad', 'cad');
+    montarToolbarMatematica('mathToolbarEdit', 'edit');
+    setInterval(carregarEstado, 1500);
+    carregarEstado();
+</script>
+
+</body>
+</html>

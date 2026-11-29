@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Banco de dados local (gerado automaticamente a partir do schema.sql)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Arquivos de sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
